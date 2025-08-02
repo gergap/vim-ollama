@@ -336,6 +336,8 @@ command! OllamaTodo call ollama#todo#Show()
 command! -nargs=1 -complete=customlist,ollama#CommandComplete Ollama call ollama#Command(<f-args>)
 command! -nargs=1 OllamaPull call ollama#setup#PullModel(g:ollama_host, <f-args>)
 
+command! -nargs=? OllamaDebug call ollama#logger#ShowLogBuffer(<q-mods>, <f-args>)
+
 function! s:ShowSandboxStatus(timer) abort
     echohl ModeMsg
     echo g:ollama_bwrap_enabled
