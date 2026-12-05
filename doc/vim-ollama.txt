@@ -511,7 +511,9 @@ WEB SEARCH PROVIDERS
       compiler errors and warnings, and asks the AI to fix them. The command
       repeats the build and fix cycle until the build succeeds.
       It runs in workspace mode and may modify files below the current working
-      directory.
+      directory. When `mk` runs Cargo, Cargo diagnostics are parsed with
+      `g:ollama_cargo_errorformat`. Other build commands use the source
+      buffer's `'errorformat'`.
 
     - Usage:
 >
@@ -520,13 +522,14 @@ WEB SEARCH PROVIDERS
 
                                                                *vim-ollama-mk*
 SECURE BUILD HELPER
-    The plugin includes `scripts/mk`, a build script for Makefile projects and
-    out-of-source CMake projects. Run it from the project directory, a source
-    subdirectory, or inside a configured CMake build tree. It searches upward
-    as far as the nearest Git root, if any. Native Makefile builds run from
-    the directory containing the Makefile and can write there for in-tree
-    output. CMake projects are mounted read-only, with a separate writable
-    build directory (`bld` by default).
+    The plugin includes `scripts/mk`, a build script for Makefile projects,
+    out-of-source CMake projects, and Cargo projects. Run it from the project
+    directory, a source subdirectory, or inside a configured CMake build
+    tree. It searches upward as far as the nearest Git root, if any. Native
+    Makefile builds run from the directory containing the Makefile and can
+    write there for in-tree output. CMake and Cargo projects are mounted
+    read-only, with separate writable output directories (`bld` and
+    `target`, respectively, by default).
 
     It is recommended to use this helper for AI-driven builds, especially with
     `:OllamaQuickFix`. Add this line to your Vim-Ollama config:
@@ -540,6 +543,19 @@ SECURE BUILD HELPER
     prefix is `install` inside the build directory. Set `MK_INSTALL_PREFIX`
     to select another writable prefix and rerun `mk cmake` to update an
     existing configuration.
+
+    Cargo builds run `cargo build` in the project directory with
+    `CARGO_TARGET_DIR` set to the build directory. The default make target
+    name `all` is ignored so `:make`, `:make all`, and the `vim-make` tool all
+    perform a normal Cargo build. For Cargo, `MK_BLDDIR` is relative to the
+    project and may not redirect through a symlink. Create or update
+    `Cargo.lock` outside the sandbox when needed, since Cargo cannot write
+    it in the read-only checkout. Dependencies must already be cached or
+    vendored because the sandbox has no network access.
+    `MK_CARGO_HOME`/`CARGO_HOME` and `MK_RUSTUP_HOME`/`RUSTUP_HOME` are bound
+    read-only when present so cached dependencies and rustup toolchains can be
+    used. Set `MK_CARGO_HOME_WRITABLE=1` only when you explicitly trust the
+    build to modify that Cargo cache.
 
                                                            *:OllamaInitAgents*
 :OllamaInitAgents
@@ -1044,7 +1060,16 @@ g:ollama_enable_subagents
         let g:ollama_enable_subagents = v:false
 <
 
-                                                   *g:ollama_quickfix_checkers*
+                                                   *g:ollama_cargo_errorformat*
+g:ollama_cargo_errorformat
+    - Description: Errorformat used by `:OllamaQuickFix` and the `vim-make`
+      tool when `mk` runs Cargo. It recognizes Rust diagnostics such
+      as `error[E0382]: ...` followed by ` --> src/main.rs:5:5`, while
+      ignoring Cargo progress lines. Set this to a custom errorformat string
+      if your Rust toolchain emits a different format.
+    - Default: a built-in Rust/Cargo errorformat.
+
+                                                    *g:ollama_quickfix_checkers*
 g:ollama_quickfix_checkers
     - Description: Configures checker commands used by `:OllamaQuickFix` for
       non-compiled filetypes. Each entry contains a command list and optional

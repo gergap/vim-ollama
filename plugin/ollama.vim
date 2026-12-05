@@ -254,6 +254,21 @@ if !exists('g:ollama_quickfix_checkers')
                 \ 'python': {'command': ['ruff', 'check', '{path}'], 'errorformat': '%f:%l:%c: %m'},
                 \ }
 endif
+if !exists('g:ollama_cargo_errorformat')
+    let g:ollama_cargo_errorformat = join([
+                \ '%-G',
+                \ '%-Gerror: aborting %.%#',
+                \ '%-Gerror: could not compile %.%#',
+                \ '%Eerror[E%n]: %m',
+                \ '%Eerror: %m',
+                \ '%Wwarning[E%n]: %m',
+                \ '%Wwarning: %m',
+                \ '%Inote: %m',
+                \ '%C\ %#-->\ %f:%l:%c%.%#',
+                \ '%C\ %#-->\ %f:%l%.%#',
+                \ '%-G%.%#',
+                \ ], ',')
+endif
 if !exists('g:ollama_stop_on_error')
     let g:ollama_stop_on_error = v:false
 endif

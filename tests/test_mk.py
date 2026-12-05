@@ -21,7 +21,7 @@ def mk(tmp_path):
     tools = tmp_path / "bin"
     tools.mkdir()
     executable(tools / "bwrap", "printf '%s\\n' \"$@\"\n")
-    for tool in ("cmake", "make", "ninja"):
+    for tool in ("cargo", "cmake", "make", "ninja"):
         executable(tools / tool, "exit 0\n")
     home = tmp_path / "home"
     home.mkdir()
@@ -40,11 +40,12 @@ def mk(tmp_path):
     return run
 
 
-def test_native_make_from_subdirectory(tmp_path, mk):
+def test_native_make_from_subdirectory_takes_precedence_over_cargo(tmp_path, mk):
     project = tmp_path / "project"
     child = project / "src" / "nested"
     child.mkdir(parents=True)
     (project / "Makefile").touch()
+    (project / "Cargo.toml").touch()
 
     result = mk(child, "all")
 
@@ -68,6 +69,27 @@ def test_cpu_topology_is_available_read_only(tmp_path, mk):
     for path in ("/sys/devices/system/cpu", "/sys/devices/system/node"):
         assert ((path, path) in mounts) == Path(path).is_dir()
     assert ("/sys", "/sys") not in mounts
+
+
+def test_cargo_ignores_stale_bld_and_mounts_only_target_writable(tmp_path, mk):
+    project = tmp_path / "project"
+    child = project / "src"
+    child.mkdir(parents=True)
+    (project / "Cargo.toml").touch()
+    (project / "bld").mkdir()
+
+    result = mk(
+        child, "all", "--offline", "--package", "all", MK_INSTALL_PREFIX=str(project)
+    )
+
+    assert result.returncode == 0, result.stderr
+    args = result.stdout.splitlines()
+    assert args[0] == f"vim-ollama-mk: cargo: {project}"
+    assert args[args.index("--chdir") + 1] == str(project)
+    assert args[args.index("--") + 2 :] == ["build", "--offline", "--package", "all"]
+    assert [args[i + 1] for i, arg in enumerate(args) if arg == "--bind"] == [
+        str(project / "target")
+    ]
 
 
 def test_cmake_configures_from_subdirectory_and_reuses_build_tree(tmp_path, mk):
@@ -140,11 +162,14 @@ def test_cmake_preserves_git_source_layout(tmp_path, mk, layout):
     assert args[args.index("-B") + 1] == str(source.parent / "bld")
 
 
-def test_build_directory_cannot_redirect_into_sources(tmp_path, mk):
-    (tmp_path / "CMakeLists.txt").touch()
+@pytest.mark.parametrize(
+    "name, artifact", [("Cargo.toml", "target"), ("CMakeLists.txt", "bld")]
+)
+def test_build_directory_cannot_redirect_into_sources(tmp_path, mk, name, artifact):
+    (tmp_path / name).touch()
     sources = tmp_path / "src"
     sources.mkdir()
-    (tmp_path / "bld").symlink_to(sources, target_is_directory=True)
+    (tmp_path / artifact).symlink_to(sources, target_is_directory=True)
 
     result = mk(tmp_path)
 
@@ -157,9 +182,15 @@ def test_vim_build_preserves_exit_status_options_and_diagnostic_paths(tmp_path):
     project = tmp_path / "project with spaces"
     child = project / "src"
     child.mkdir(parents=True)
+    (child / "main.rs").touch()
     (project / "main.c").touch()
+    executable(child / "rust-build", """\
+printf 'vim-ollama-mk: cargo: %s\\n' "$(cd .. && pwd -P)"
+printf '%s\\n' 'error[E0308]: mismatched types' ' --> src/main.rs:1:26' >&2
+exit 101
+""")
     executable(child / "failed-build", """\
-printf 'vim-ollama-mk: build: %s\\n' "$(cd .. && pwd -P)"
+printf 'vim-ollama-mk: cargo: %s\\n' "$(cd .. && pwd -P)"
 printf '%s\\n' 'bwrap: launch failed' >&2
 exit 12
 """)
@@ -168,8 +199,11 @@ printf 'vim-ollama-mk: build: %s\\n' "$(cd .. && pwd -P)"
 printf '%s\\n' 'main.c:4:2: error: expected expression' >&2
 exit 2
 """)
+    plugin = (ROOT / "plugin" / "ollama.vim").read_text()
+    cargo_default = plugin.split("if !exists('g:ollama_cargo_errorformat')", 1)[1]
+    cargo_default = cargo_default.split("\nendif", 1)[0]
     check = tmp_path / "check.vim"
-    check.write_text(r"""
+    check.write_text(cargo_default + r"""
 execute 'source ' . fnameescape($OLLAMA_TEST_ROOT . '/autoload/ollama/edit.vim')
 let script_entry = filter(split(execute('scriptnames'), "\n"), 'stridx(v:val, "/autoload/ollama/edit.vim") >= 0')[0]
 let prefix = '<SNR>' . str2nr(script_entry) . '_'
@@ -178,6 +212,14 @@ let &l:errorformat = '%f:%l:%c: %m'
 let global_efm = &g:errorformat
 let &shellpipe = '2>&1| tee'
 let g:ollama_edit_cwd = '/not-the-current-project'
+
+setlocal makeprg=./rust-build
+let result = Run()
+call assert_equal(101, result.status)
+call assert_equal('main.rs', result.diagnostics[0].filename)
+call assert_equal(26, result.diagnostics[0].col)
+call assert_equal('%f:%l:%c: %m', &l:errorformat)
+call assert_equal(global_efm, &g:errorformat)
 
 setlocal makeprg=./failed-build
 let result = Run()
@@ -190,14 +232,12 @@ let result = Run()
 call assert_equal(2, result.status)
 call assert_equal(fnamemodify('../main.c', ':p'), result.diagnostics[0].filename)
 call assert_equal(2, result.diagnostics[0].col)
-call assert_equal('%f:%l:%c: %m', &l:errorformat)
-call assert_equal(global_efm, &g:errorformat)
 
 function! ollama#edit#SubmitMakeResult(request_id, result) abort
     let g:async_result = a:result
 endfunction
 let state = {'cwd': getcwd(), 'errorformat': &errorformat, 'output': [], 'target': '[default]'}
-let job = job_start(['./native-build'], {
+let job = job_start(['./rust-build'], {
             \ 'err_io': 'out',
             \ 'out_cb': function(prefix . 'CollectMakeOutput', [state]),
             \ 'exit_cb': function(prefix . 'MakeExited', ['test', state]),
@@ -208,8 +248,8 @@ while !exists('g:async_result') && reltimefloat(reltime(started)) < 3
     sleep 10m
 endwhile
 call assert_false(get(g:, 'async_result', {'ok': 1}).ok)
-call assert_equal(fnamemodify('../main.c', ':p'), g:async_result.diagnostics[0].filename)
-call assert_equal(2, g:async_result.diagnostics[0].col)
+call assert_equal('main.rs', g:async_result.diagnostics[0].filename)
+call assert_equal(26, g:async_result.diagnostics[0].col)
 
 call writefile(v:errors, $OLLAMA_TEST_ERRORS)
 if !empty(v:errors)

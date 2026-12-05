@@ -48,6 +48,7 @@ let s:help_text = {
 \ 'ollama_autocompact_summary_max_chars': 'Maximum generated compaction summary size (default=4000).',
 \ 'ollama_autocompact_context_limit': 'Context window size for OpenAI-compatible providers (default=32768).',
 \ 'ollama_quickfix_checkers': 'Checker commands by filetype for OllamaQuickFix.',
+\ 'ollama_cargo_errorformat': 'Errorformat for Cargo builds run with scripts/mk.',
 \ 'ollama_show_llm_request': 'Show complete LLM requests in folded diagnostics.',
 \ 'ollama_edit_show_thinking': 'Show streamed OllamaEdit thinking progress (default=v:false).',
 \ 'ollama_edit_reasoning_effort': 'Reasoning effort for edit requests: low, medium, high, or empty for existing behavior.',

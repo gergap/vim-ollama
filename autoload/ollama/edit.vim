@@ -1185,15 +1185,20 @@ endfunction
 function! s:MakeDiagnostics(lines, cwd, errorformat) abort
     let l:lines = copy(a:lines)
     let l:dir = a:cwd
-    " mk can launch the build from a different directory than Vim's cwd.
-    let l:marker = matchlist(get(l:lines, 0, ''), '^vim-ollama-mk: build: \(.*\)$')
+    let l:efm = a:errorformat
+    " mk reports both the actual build directory and whether it ran Cargo.
+    " Other build commands keep the source buffer's errorformat.
+    let l:marker = matchlist(get(l:lines, 0, ''), '^vim-ollama-mk: \(cargo\|build\): \(.*\)$')
     if !empty(l:marker)
         call remove(l:lines, 0)
-        let l:dir = l:marker[1]
+        let l:dir = l:marker[2]
+        if l:marker[1] ==# 'cargo'
+            let l:efm = get(g:, 'ollama_cargo_errorformat', l:efm)
+        endif
     endif
     let l:parsed = getqflist({
                 \ 'lines': ['vim-ollama-build-dir: ' .. l:dir] + l:lines,
-                \ 'efm': '%Dvim-ollama-build-dir: %f,' .. a:errorformat,
+                \ 'efm': '%Dvim-ollama-build-dir: %f,' .. l:efm,
                 \ }).items
     " The synthetic directory entry sets Vim's base for relative filenames,
     " but is not itself a diagnostic.

@@ -3,6 +3,9 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - Planned changes and ideas...
+- Add Cargo build support to `mk`, including sandboxed Cargo/rustup cache
+  access and Rust-aware quickfix error formats for `:OllamaQuickFix` and the
+  `vim-make` tool.
 - Run `mk` from source subdirectories or inside an existing CMake build tree.
 - Generic template support read from the model itself.
 
