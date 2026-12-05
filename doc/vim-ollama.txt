@@ -521,11 +521,12 @@ WEB SEARCH PROVIDERS
                                                                *vim-ollama-mk*
 SECURE BUILD HELPER
     The plugin includes `scripts/mk`, a build script for Makefile projects and
-    out-of-source CMake projects. It uses a `bld` directory for out-of-source
-    builds, creating it when necessary, then runs CMake, make, and ninja inside
-    bubblewrap. Project files are read-only
-    to the build process; the build directory and CMake's install prefix are
-    writable so that build and install targets can complete.
+    out-of-source CMake projects. Run it from the project directory, a source
+    subdirectory, or inside a configured CMake build tree. It searches upward
+    as far as the nearest Git root, if any. Native Makefile builds run from
+    the directory containing the Makefile and can write there for in-tree
+    output. CMake projects are mounted read-only, with a separate writable
+    build directory (`bld` by default).
 
     It is recommended to use this helper for AI-driven builds, especially with
     `:OllamaQuickFix`. Add this line to your Vim-Ollama config:
@@ -534,9 +535,11 @@ SECURE BUILD HELPER
 <
     Bubblewrap must be installed and available as `bwrap`. The helper disables
     network access and clears the inherited environment inside the sandbox.
-    Set `MK_BLDDIR` to select another build directory, `MK_INSTALL_PREFIX` to
-    select the installation directory, or use `mk cmake` to configure without
-    building.
+    Set `MK_BLDDIR` to select another build directory, or use `mk cmake` to
+    configure a CMake project without building. CMake's default install
+    prefix is `install` inside the build directory. Set `MK_INSTALL_PREFIX`
+    to select another writable prefix and rerun `mk cmake` to update an
+    existing configuration.
 
                                                            *:OllamaInitAgents*
 :OllamaInitAgents

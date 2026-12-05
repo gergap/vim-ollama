@@ -1182,46 +1182,64 @@ function! s:ConfirmSandbox(tool, command, ...) abort
     return l:choice == 1
 endfunction
 
-function! s:FinishMake(request_id, state, job, status) abort
-    try
-        let l:output = join(a:state.output, "\n")
-        let l:target = get(a:state, 'target', '[default]')
-        call setqflist([], 'r', {'lines': a:state.output, 'efm': a:state.errorformat})
-        let l:diagnostics = []
-        let l:error_count = 0
-        let l:warning_count = 0
-        for l:item in getqflist()
-            let l:type = toupper(get(l:item, 'type', ''))
-            let l:text = get(l:item, 'text', '')
-            let l:is_error = l:type ==# 'E' || l:text =~? '\<\(error\|fatal\)\>'
-            let l:is_warning = l:type ==# 'W' || l:text =~? '\<warning\>'
-            if l:is_error
-                let l:error_count += 1
-            elseif l:is_warning
-                let l:warning_count += 1
-            elseif a:status != 0
-                let l:error_count += 1
-            endif
-            if !l:is_error && !l:is_warning && a:status == 0
-                continue
-            endif
-            call add(l:diagnostics, {
-                        \ 'filename': get(l:item, 'filename', ''),
-                        \ 'lnum': get(l:item, 'lnum', 0),
-                        \ 'col': get(l:item, 'col', 0),
-                        \ 'type': get(l:item, 'type', ''),
-                        \ 'text': get(l:item, 'text', ''),
-                        \ })
-        endfor
-        if empty(l:diagnostics) && a:status != 0
-            let l:error_count = 1
+function! s:MakeDiagnostics(lines, cwd, errorformat) abort
+    let l:lines = copy(a:lines)
+    let l:dir = a:cwd
+    " mk can launch the build from a different directory than Vim's cwd.
+    let l:marker = matchlist(get(l:lines, 0, ''), '^vim-ollama-mk: build: \(.*\)$')
+    if !empty(l:marker)
+        call remove(l:lines, 0)
+        let l:dir = l:marker[1]
+    endif
+    let l:parsed = getqflist({
+                \ 'lines': ['vim-ollama-build-dir: ' .. l:dir] + l:lines,
+                \ 'efm': '%Dvim-ollama-build-dir: %f,' .. a:errorformat,
+                \ }).items
+    " The synthetic directory entry sets Vim's base for relative filenames,
+    " but is not itself a diagnostic.
+    call setqflist(l:parsed[1:], 'r')
+
+    let l:result = {'diagnostics': [], 'errors': 0, 'warnings': 0, 'output': join(l:lines, "\n")}
+    let l:prefix = fnamemodify(a:cwd, ':p')
+    for l:item in l:parsed[1:]
+        let l:type = toupper(l:item.type)
+        if empty(l:type)
+            let l:type = l:item.text =~? '\<\(error\|fatal\)\>' ? 'E' :
+                        \ l:item.text =~? '\<warning\>' ? 'W' : ''
         endif
-        let l:ok = a:status == 0
+        if l:type !=# 'E' && l:type !=# 'W'
+            continue
+        endif
+        let l:result[l:type ==# 'E' ? 'errors' : 'warnings'] += 1
+        let l:filename = l:item.bufnr > 0 ? fnamemodify(bufname(l:item.bufnr), ':p') : ''
+        if stridx(l:filename, l:prefix) == 0
+            let l:filename = strpart(l:filename, strlen(l:prefix))
+        endif
+        call add(l:result.diagnostics, {
+                    \ 'filename': l:filename,
+                    \ 'lnum': l:item.lnum,
+                    \ 'col': l:item.col,
+                    \ 'type': l:type,
+                    \ 'text': l:item.text,
+                    \ })
+    endfor
+    return l:result
+endfunction
+
+function! s:FinishMake(request_id, state) abort
+    " Vim can report process exit before delivering the last output lines.
+    if !has_key(a:state, 'status') || !get(a:state, 'closed', v:false)
+        return
+    endif
+    try
+        let l:build = s:MakeDiagnostics(a:state.output, a:state.cwd, a:state.errorformat)
+        let l:ok = a:state.status == 0
+        let l:target = a:state.target
         let l:result = {
                     \ 'ok': l:ok,
-                    \ 'message': l:ok ? (l:warning_count > 0 ? printf('Vim makeprg (target: %s) completed with warnings (%d)', l:target, l:warning_count) : printf('Vim makeprg (target: %s) completed successfully', l:target)) : printf('Vim makeprg (target: %s) failed (errors: %d, warnings: %d)', l:target, l:error_count, l:warning_count),
-                    \ 'output': l:output,
-                    \ 'diagnostics': l:diagnostics,
+                    \ 'message': l:ok ? (l:build.warnings > 0 ? printf('Vim makeprg (target: %s) completed with warnings (%d)', l:target, l:build.warnings) : printf('Vim makeprg (target: %s) completed successfully', l:target)) : printf('Vim makeprg (target: %s) failed (exit %d, errors: %d, warnings: %d)', l:target, a:state.status, l:build.errors, l:build.warnings),
+                    \ 'output': l:build.output,
+                    \ 'diagnostics': l:build.diagnostics,
                     \ }
     catch
         let l:result = {'ok': v:false, 'message': 'Vim makeprg (target: ' .. get(a:state, 'target', '[default]') .. ') failed: ' .. v:exception, 'output': join(a:state.output, "\n"), 'diagnostics': []}
@@ -1229,21 +1247,35 @@ function! s:FinishMake(request_id, state, job, status) abort
     call ollama#edit#SubmitMakeResult(a:request_id, l:result)
 endfunction
 
+function! s:MakeExited(request_id, state, job, status) abort
+    let a:state.status = a:status
+    call s:FinishMake(a:request_id, a:state)
+endfunction
+
+function! s:MakeClosed(request_id, state, channel) abort
+    let a:state.closed = v:true
+    call s:FinishMake(a:request_id, a:state)
+endfunction
+
 function! ollama#edit#RunMake(request_id, arguments) abort
+    let l:state = {'target': '[default]'}
     try
         for l:buffer in getbufinfo({'bufloaded': 1})
             call setbufvar(l:buffer.bufnr, '&autoread', 1)
         endfor
         let l:state = {
                     \ 'output': [],
+                    \ 'cwd': g:ollama_edit_cwd,
                     \ 'errorformat': getbufvar(s:bufnr, '&errorformat'),
                     \ 'target': '[default]',
                     \ }
         let l:options = {
-                    \ 'cwd': g:ollama_edit_cwd,
+                    \ 'cwd': l:state.cwd,
+                    \ 'env': {'VIM_OLLAMA_MK_INFO': '1'},
                     \ 'out_cb': function('s:CollectMakeOutput', [l:state]),
-                    \ 'err_cb': function('s:CollectMakeOutput', [l:state]),
-                    \ 'exit_cb': function('s:FinishMake', [a:request_id, l:state]),
+                    \ 'err_io': 'out',
+                    \ 'close_cb': function('s:MakeClosed', [a:request_id, l:state]),
+                    \ 'exit_cb': function('s:MakeExited', [a:request_id, l:state]),
                     \ }
         if type(a:arguments) != v:t_string && type(a:arguments) != v:t_list
             throw 'make arguments must be a string or list of target names'
@@ -1263,7 +1295,7 @@ function! ollama#edit#RunMake(request_id, arguments) abort
         " makeprg may point to the secure scripts/mk helper, which provides
         " its own bubblewrap sandbox and lives outside the project directory.
         let l:job = job_start(['/bin/sh', '-c', l:command], l:options)
-        if type(l:job) == v:t_number && l:job == -1
+        if job_status(l:job) ==# 'fail'
             throw 'failed to start configured makeprg'
         endif
     catch
@@ -1960,6 +1992,33 @@ function! ollama#edit#EditCommand(request, start_line, end_line, range_count) ab
     endif
 endfunction
 
+function! s:RunInitialMake() abort
+    silent doautocmd <nomodeline> QuickFixCmdPre make
+    if &autowrite || &autowriteall
+        silent wall
+    endif
+    let l:cwd = getcwd()
+    let l:efm = &errorformat
+    let l:command = substitute(&makeprg, '\$\*', '', 'g')
+    if exists('*expandcmd')
+        let l:command = expandcmd(l:command)
+    endif
+    let l:old_info = getenv('VIM_OLLAMA_MK_INFO')
+    try
+        call setenv('VIM_OLLAMA_MK_INFO', '1')
+        " Unlike :make's default shellpipe (tee), systemlist preserves the
+        " build command's exit status and captures output for a raw fallback.
+        let l:output = systemlist(l:command)
+        let l:status = v:shell_error
+    finally
+        call setenv('VIM_OLLAMA_MK_INFO', l:old_info)
+    endtry
+    let l:build = s:MakeDiagnostics(l:output, l:cwd, l:efm)
+    let l:build.status = l:status
+    silent doautocmd <nomodeline> QuickFixCmdPost make
+    return l:build
+endfunction
+
 function! ollama#edit#QuickFix() abort
     let l:filetype = &filetype
     let l:compiled = index(['c', 'cpp', 'objc', 'objcpp', 'rust'], l:filetype) >= 0
@@ -1970,38 +2029,32 @@ function! ollama#edit#QuickFix() abort
         try
             " Run the initial build before starting the worker so its first prompt
             " already contains the current diagnostics.
-            call execute('silent make!')
+            let l:build = s:RunInitialMake()
+            let l:check_status = l:build.status
             let l:diagnostics = []
-            for l:item in getqflist()
-                let l:type = toupper(get(l:item, 'type', ''))
-                let l:text = get(l:item, 'text', '')
-                if l:type !~# '^[EW]$' && l:text !~? '\<\(error\|fatal\|warning\)\>'
-                    continue
-                endif
-                let l:filename = get(l:item, 'filename', '')
-                if empty(l:filename) && get(l:item, 'bufnr', 0) > 0
-                    let l:filename = bufname(l:item.bufnr)
-                endif
-                let l:location = l:filename
-                if get(l:item, 'lnum', 0) > 0
+            for l:item in l:build.diagnostics
+                let l:location = l:item.filename
+                if l:item.lnum > 0
                     let l:location ..= ':' .. l:item.lnum
-                    if get(l:item, 'col', 0) > 0
+                    if l:item.col > 0
                         let l:location ..= ':' .. l:item.col
                     endif
                 endif
-                let l:diagnostic = get(l:item, 'text', '')
-                if !empty(l:location)
-                    let l:diagnostic = l:location .. ': ' .. l:diagnostic
-                endif
-                if !empty(l:diagnostic)
-                    call add(l:diagnostics, l:diagnostic)
-                endif
+                call add(l:diagnostics, empty(l:location) ? l:item.text : l:location .. ': ' .. l:item.text)
             endfor
+            if l:build.status != 0
+                call insert(l:diagnostics, printf('Build exited with status %d.', l:build.status))
+                if l:build.errors == 0 && !empty(l:build.output)
+                    call add(l:diagnostics, l:build.output)
+                endif
+            elseif !empty(l:diagnostics)
+                let l:check_status = 1
+            endif
             let l:build_output = join(l:diagnostics, "\n")
-            let l:check_status = empty(l:diagnostics) ? 0 : 1
             redraw!
         catch
-            let l:build_output = 'Vim :make failed: ' .. v:exception
+            let l:check_status = -1
+            let l:build_output = 'Vim makeprg failed: ' .. v:exception
         endtry
     elseif type(l:checker) == v:t_dict && type(get(l:checker, 'command', v:null)) == v:t_list
         try
@@ -2040,12 +2093,12 @@ function! ollama#edit#QuickFix() abort
 
     let l:report = l:build_output
     if empty(l:report)
-        let l:report = l:compiled ? 'Vim :make completed without diagnostics.' : 'Checker completed without diagnostics.'
+        let l:report = l:compiled ? 'Vim makeprg completed without diagnostics.' : 'Checker completed without diagnostics.'
     endif
     let l:report = substitute(l:report, '\%x00', "\n", 'g')
     if l:compiled
         let l:prompt = "We are in Vim-Ollama AI assisted QuickFix mode to fix build issues.\n\n"
-                    \ .. "Current build results from Vim :make:\n```\n" .. l:report .. "\n```\n\n"
+                    \ .. "Current build results from Vim makeprg:\n```\n" .. l:report .. "\n```\n\n"
                     \ .. 'Fix all reported errors and warnings using the supplied OllamaEdit tools. '
                     \ .. 'Repeat the build, diagnosis, and fix cycle until the build succeeds. '
                     \ .. 'Use `vim-make` tool to verify after making changes. '

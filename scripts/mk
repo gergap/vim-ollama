@@ -20,11 +20,7 @@ else
     ONLY_CMAKE=0
 fi
 
-case "${MK_BLDDIR:-}" in
-    '') MK_BLDDIR=bld ;;
-esac
-
-SOURCE_DIR=$PWD
+SOURCE_DIR=''
 BUILD_DIR=''
 NATIVE_MAKEFILE=0
 
@@ -32,60 +28,121 @@ has_makefile() {
     [ -f "$1/GNUmakefile" ] || [ -f "$1/makefile" ] || [ -f "$1/Makefile" ]
 }
 
-# A native makefile in the current directory takes precedence over CMake
-# discovery.  Do not try to configure it with CMake just to create
-# compile_commands.json.
-if has_makefile "$SOURCE_DIR"; then
-    BUILD_DIR=$SOURCE_DIR
-    NATIVE_MAKEFILE=1
-else
-    if [ -d "$MK_BLDDIR" ]; then
-        BUILD_DIR=$(realpath "$MK_BLDDIR")
-    elif [ -d "$SOURCE_DIR/../bld" ]; then
-        BUILD_DIR=$(realpath "$SOURCE_DIR/../bld")
-    elif [ -f "$SOURCE_DIR/CMakeLists.txt" ]; then
-        BUILD_DIR=$(realpath -m "$SOURCE_DIR/$MK_BLDDIR")
-    else
-        TOPLEVEL_GIT_DIR=$(git -C "$SOURCE_DIR" rev-parse --show-toplevel 2>/dev/null || true)
-        if [ -n "$TOPLEVEL_GIT_DIR" ]; then
-            if [ -f "$TOPLEVEL_GIT_DIR/CMakeLists.txt" ]; then
-                SOURCE_DIR=$TOPLEVEL_GIT_DIR
-            elif [ -f "$TOPLEVEL_GIT_DIR/src/CMakeLists.txt" ]; then
-                SOURCE_DIR=$TOPLEVEL_GIT_DIR/src
-            elif [ -f "$TOPLEVEL_GIT_DIR/output/src/CMakeLists.txt" ]; then
-                SOURCE_DIR=$TOPLEVEL_GIT_DIR/output/src
-                MK_BLDDIR=output/$MK_BLDDIR
+cmake_source_from_cache() {
+    [ -f "$1/CMakeCache.txt" ] || return 1
+    sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$1/CMakeCache.txt"
+}
+
+find_project() {
+    local start=$1 directory cached_source cmake_source='' cmake_base='' git_root=''
+    # A CMake build tree has generated Makefiles of its own. Find its cache
+    # before treating any of them as a native Makefile.
+    directory=$start
+    while :; do
+        if cached_source=$(cmake_source_from_cache "$directory") &&
+            [[ "$cached_source" = /* ]] && [ -f "$cached_source/CMakeLists.txt" ]; then
+            SOURCE_DIR=$cached_source
+            BUILD_DIR=$directory
+            return 0
+        fi
+        if [ "$directory" = / ] || [ -e "$directory/.git" ]; then
+            break
+        fi
+        directory=${directory%/*}
+        directory=${directory:-/}
+    done
+
+    directory=$start
+    while :; do
+        # A subdirectory's CMakeLists.txt often belongs to an enclosing
+        # project via add_subdirectory(). Prefer that enclosing CMakeLists.
+        if [ -f "$directory/CMakeLists.txt" ]; then
+            cmake_source=$directory
+        fi
+        if [ "$ONLY_CMAKE" -eq 0 ] && has_makefile "$directory"; then
+            if [ -n "$cmake_source" ] && [ "$cmake_source" != "$directory" ]; then
+                break
             fi
-            BUILD_DIR=$(realpath -m "$TOPLEVEL_GIT_DIR/$MK_BLDDIR")
+            SOURCE_DIR=$directory
+            NATIVE_MAKEFILE=1
+            BUILD_DIR=$SOURCE_DIR
+            return 0
+        fi
+        if [ -e "$directory/.git" ]; then
+            git_root=$directory
+            break
+        fi
+        [ "$directory" = / ] && break
+        directory=${directory%/*}
+        directory=${directory:-/}
+    done
+
+    # Preserve the layouts where the CMake sources are below the Git root.
+    if [ -n "$git_root" ]; then
+        if { [ -z "$cmake_source" ] || [ "$cmake_source" = "$git_root/src" ]; } &&
+            [ -f "$git_root/src/CMakeLists.txt" ]; then
+            cmake_source=$git_root/src
+            cmake_base=$git_root
+        elif { [ -z "$cmake_source" ] || [ "$cmake_source" = "$git_root/output/src" ]; } &&
+            [ -f "$git_root/output/src/CMakeLists.txt" ]; then
+            cmake_source=$git_root/output/src
+            cmake_base=$git_root/output
         fi
     fi
+    [ -n "$cmake_source" ] || return 1
+    SOURCE_DIR=$cmake_source
+    local sibling_build=${SOURCE_DIR%/*}/bld
+    if [[ "${MK_BLDDIR:-}" = /* ]]; then
+        BUILD_DIR=$MK_BLDDIR
+    elif [ -z "${MK_BLDDIR:-}" ] && [ -z "$cmake_base" ] &&
+        [ ! -f "$SOURCE_DIR/bld/CMakeCache.txt" ] &&
+        [ "$(cmake_source_from_cache "$sibling_build")" = "$SOURCE_DIR" ]; then
+        BUILD_DIR=$sibling_build
+    else
+        BUILD_DIR=${cmake_base:-$SOURCE_DIR}/${MK_BLDDIR:-bld}
+    fi
+}
+
+if ! find_project "$(pwd -P)"; then
+    if [ "$ONLY_CMAKE" -eq 1 ]; then
+        printf 'mk: could not find a CMake project\n' >&2
+    else
+        printf 'mk: could not find a Makefile or CMake project\n' >&2
+    fi
+    exit 1
 fi
 
-# if not using native Make, but cmake, create the build dir
+PROJECT_DIR=$(realpath "$SOURCE_DIR") || exit 1
+REQUESTED_BUILD_DIR=$BUILD_DIR
+BUILD_DIR=$(realpath -m "$BUILD_DIR") || exit 1
 if [ "$NATIVE_MAKEFILE" -eq 0 ]; then
-    if [ -z "$BUILD_DIR" ]; then
-        printf 'mk: could not find a Makefile or CMake project\n' >&2
+    if [ "$BUILD_DIR" != "$(realpath -ms "$REQUESTED_BUILD_DIR")" ]; then
+        printf 'mk: build directory must not redirect through a symlink\n' >&2
         exit 1
     fi
-
-    if [ ! -d "$BUILD_DIR" ]; then
-        mkdir -p "$BUILD_DIR" || exit 1
+    if [ "$BUILD_DIR" = / ] || [[ "$PROJECT_DIR/" = "$BUILD_DIR/"* ]]; then
+        printf 'mk: build directory must not contain the source directory\n' >&2
+        exit 1
     fi
 fi
+mkdir -p "$BUILD_DIR" || exit 1
 
-PROJECT_DIR=$(realpath "$SOURCE_DIR")
-BUILD_DIR=$(realpath "$BUILD_DIR")
-INSTALL_PREFIX=${MK_INSTALL_PREFIX:-${TOPLEVEL_GIT_DIR:-$PROJECT_DIR}}
-INSTALL_PREFIX=$(realpath -m "$INSTALL_PREFIX")
-
-if [ ! -d "$INSTALL_PREFIX" ]; then
-    mkdir -p "$INSTALL_PREFIX" || exit 1
-fi
-
-# Keep the project read-only except for build output and the install prefix.
 WRITABLE_DIRS=("$BUILD_DIR")
-if [ "$INSTALL_PREFIX" != "$BUILD_DIR" ]; then
-    WRITABLE_DIRS+=("$INSTALL_PREFIX")
+if [ "$NATIVE_MAKEFILE" -eq 0 ]; then
+    REQUESTED_PREFIX=${MK_INSTALL_PREFIX:-$BUILD_DIR/install}
+    INSTALL_PREFIX=$(realpath -m "$REQUESTED_PREFIX") || exit 1
+    if [ "$INSTALL_PREFIX" != "$(realpath -ms "$REQUESTED_PREFIX")" ]; then
+        printf 'mk: CMake install prefix must not redirect through a symlink\n' >&2
+        exit 1
+    fi
+    if [ "$INSTALL_PREFIX" = / ] || [[ "$PROJECT_DIR/" = "$INSTALL_PREFIX/"* ]]; then
+        printf 'mk: CMake install prefix must not contain the source directory\n' >&2
+        exit 1
+    fi
+    if [[ "$INSTALL_PREFIX/" != "$BUILD_DIR/"* ]]; then
+        mkdir -p "$INSTALL_PREFIX" || exit 1
+        WRITABLE_DIRS+=("$INSTALL_PREFIX")
+    fi
 fi
 
 bwrap_run() {
@@ -98,7 +155,9 @@ bwrap_run() {
         --setenv HOME /tmp --setenv TMPDIR /tmp
     )
     local directory
-    for directory in /usr /usr/local /bin /sbin /lib /lib64 /etc; do
+    # Expose CPU and NUMA topology for hwloc without mounting all of sysfs.
+    for directory in /usr /usr/local /bin /sbin /lib /lib64 /etc \
+        /sys/devices/system/cpu /sys/devices/system/node; do
         if [ -d "$directory" ]; then
             sandbox+=(--ro-bind "$directory" "$directory")
         fi
@@ -111,7 +170,12 @@ bwrap_run() {
     "${sandbox[@]}"
 }
 
-if [ "$NATIVE_MAKEFILE" -eq 0 ] && [ "$BUILD_DIR" != "$PROJECT_DIR" ] && ! has_makefile "$BUILD_DIR" && [ ! -f "$BUILD_DIR/build.ninja" ]; then
+if [ "${VIM_OLLAMA_MK_INFO:-0}" = 1 ]; then
+    printf 'vim-ollama-mk: build: %s\n' "$BUILD_DIR"
+fi
+
+if [ "$NATIVE_MAKEFILE" -eq 0 ] && { [ "$ONLY_CMAKE" -eq 1 ] ||
+    [ ! -f "$BUILD_DIR/CMakeCache.txt" ] || [ ! -f "$BUILD_DIR/compile_commands.json" ]; }; then
     CMAKE=$(command -v cmake)
     if [ -z "$CMAKE" ]; then
         printf 'mk: cmake is required to configure this project\n' >&2
@@ -119,12 +183,7 @@ if [ "$NATIVE_MAKEFILE" -eq 0 ] && [ "$BUILD_DIR" != "$PROJECT_DIR" ] && ! has_m
     fi
     bwrap_run "$CMAKE" -DCMAKE_BUILD_TYPE=Debug \
         -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-        "-DCMAKE_INSTALL_PREFIX=$INSTALL_PREFIX" "$PROJECT_DIR" || exit 1
-fi
-
-if [ "$NATIVE_MAKEFILE" -eq 0 ] && has_makefile "$BUILD_DIR" && [ ! -f "$BUILD_DIR/compile_commands.json" ]; then
-    CMAKE=$(command -v cmake)
-    [ -n "$CMAKE" ] && bwrap_run "$CMAKE" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON . || exit 1
+        "-DCMAKE_INSTALL_PREFIX=$INSTALL_PREFIX" -S "$PROJECT_DIR" -B "$BUILD_DIR" || exit $?
 fi
 
 [ "$ONLY_CMAKE" -eq 1 ] && exit 0

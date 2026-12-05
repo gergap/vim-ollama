@@ -28,8 +28,9 @@ in folded sections that can be opened when needed.
 > Don't let it run unsupervised!
 >
 > For AI-driven builds, configure Vim's `makeprg` to use the documented
-> [Secure Build Helper](doc/vim-ollama.txt). It runs `vim-make` builds inside
-> bubblewrap with project files protected from writes.
+> [Secure Build Helper](doc/vim-ollama.txt). It runs Make and CMake builds
+> inside bubblewrap. Native Makefile builds can write inside the project;
+> CMake builds use separate writable output directories.
 
 ## Motivation
 

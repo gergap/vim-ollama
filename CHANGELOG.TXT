@@ -3,6 +3,7 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - Planned changes and ideas...
+- Run `mk` from source subdirectories or inside an existing CMake build tree.
 - Generic template support read from the model itself.
 
 ## [Version 1.3] - 2026-09-05
