@@ -850,6 +850,63 @@ def test_file_line_tools_use_absolute_file_lines(tmp_path):
     assert path.read_text() == "one\nchanged\nfour\n"
 
 
+def test_replace_lines_reports_miscount_and_can_infer_the_end(tmp_path):
+    path = tmp_path / "source.c"
+    original = [f"line {number}" for number in range(1, 483)]
+    path.write_text("\n".join(original) + "\n")
+    args = {
+        "path": "source.c",
+        "start_line": 458,
+        "end_line": 478,
+        "expected": original[457:481],
+        "replacement": ["changed"],
+    }
+
+    with pytest.raises(ValueError, match=r"458-478 include 21 line\(s\), but expected contains 24.*end_line=481"):
+        apply_tool([], "replace_lines", args, str(tmp_path))
+    assert path.read_text().splitlines() == original
+
+    del args["end_line"]
+    apply_tool([], "replace_lines", args, str(tmp_path))
+    assert path.read_text().splitlines() == original[:457] + ["changed", "line 482"]
+
+
+def test_inferred_end_still_requires_exact_file_text(tmp_path):
+    path = tmp_path / "source.c"
+    original = "one\n  two \nthree\n"
+    path.write_text(original)
+
+    with pytest.raises(ValueError, match="expected text does not match line 2"):
+        apply_tool([], "replace_lines", {
+            "path": "source.c", "start_line": 1, "expected": ["one", "  two"], "replacement": ["new"],
+        }, str(tmp_path))
+    assert path.read_text() == original
+
+
+def test_buffer_edit_tools_can_infer_the_end():
+    document = ["one", "two", "", "four"]
+    apply_tool(document, "buf_replace_lines", {
+        "start_line": 2, "expected": ["two", ""], "replacement": ["changed"],
+    })
+    with pytest.raises(ValueError, match="at least one line when end_line is omitted"):
+        apply_tool(document, "buf_delete_lines", {"start_line": 2, "expected": []})
+    assert document == ["one", "changed", "four"]
+    apply_tool(document, "buf_delete_lines", {"start_line": 2, "expected": ["changed"]})
+    assert document == ["one", "four"]
+
+
+def test_read_file_numbered_and_raw_preserve_whitespace(tmp_path):
+    (tmp_path / "source.c").write_text("one\n  two \n\nfour")
+    args = {"path": "source.c", "start_line": 2, "end_line": 10}
+
+    numbered = apply_tool([], "read_file", args, str(tmp_path))
+    assert numbered["message"] == "read source.c lines 2-4"
+    assert numbered["content"] == "2|  two \n3|\n4|four"
+
+    raw = apply_tool([], "read_file", {**args, "line_numbers": False}, str(tmp_path))
+    assert raw["content"] == "  two \n\nfour"
+
+
 def test_range_tools_are_prefixed_and_relative(monkeypatch):
     responses = iter([{"tool_calls": []}])
     captured_tools = []

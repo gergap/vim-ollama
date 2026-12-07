@@ -92,10 +92,10 @@ BUFFER_TOOLS = [
                 "type": "object",
                 "properties": {
                     "start_line": {"type": "integer", "minimum": 1},
-                    "end_line": {"type": "integer", "minimum": 1},
+                    "end_line": {"type": "integer", "minimum": 1, "description": "Inclusive. Omit to use the number of expected lines."},
                     "expected": {"type": "array", "items": {"type": "string"}},
                 },
-                "required": ["start_line", "end_line", "expected"],
+                "required": ["start_line", "expected"],
                 "additionalProperties": False,
             },
         },
@@ -109,11 +109,11 @@ BUFFER_TOOLS = [
                 "type": "object",
                 "properties": {
                     "start_line": {"type": "integer", "minimum": 1},
-                    "end_line": {"type": "integer", "minimum": 1},
+                    "end_line": {"type": "integer", "minimum": 1, "description": "Inclusive. Omit to use the number of expected lines."},
                     "expected": {"type": "array", "items": {"type": "string"}},
                     "replacement": {"type": "array", "items": {"type": "string"}},
                 },
-                "required": ["start_line", "end_line", "expected", "replacement"],
+                "required": ["start_line", "expected", "replacement"],
                 "additionalProperties": False,
             },
         },
@@ -394,10 +394,10 @@ FILE_LINE_TOOLS = [
                 "properties": {
                     "path": {"type": "string", "description": "Relative file path below the current directory."},
                     "start_line": {"type": "integer", "minimum": 1},
-                    "end_line": {"type": "integer", "minimum": 1},
-                    "expected": {"type": "array", "items": {"type": "string"}},
+                    "end_line": {"type": "integer", "minimum": 1, "description": "Inclusive. Omit to use the number of expected lines."},
+                    "expected": {"type": "array", "items": {"type": "string"}, "description": "Exact file text, one entry per line; omit read_file line-number prefixes."},
                 },
-                "required": ["path", "start_line", "end_line", "expected"],
+                "required": ["path", "start_line", "expected"],
                 "additionalProperties": False,
             },
         },
@@ -412,11 +412,11 @@ FILE_LINE_TOOLS = [
                 "properties": {
                     "path": {"type": "string", "description": "Relative file path below the current directory."},
                     "start_line": {"type": "integer", "minimum": 1},
-                    "end_line": {"type": "integer", "minimum": 1},
-                    "expected": {"type": "array", "items": {"type": "string"}},
+                    "end_line": {"type": "integer", "minimum": 1, "description": "Inclusive. Omit to use the number of expected lines."},
+                    "expected": {"type": "array", "items": {"type": "string"}, "description": "Exact file text, one entry per line; omit read_file line-number prefixes."},
                     "replacement": {"type": "array", "items": {"type": "string"}},
                 },
-                "required": ["path", "start_line", "end_line", "expected", "replacement"],
+                "required": ["path", "start_line", "expected", "replacement"],
                 "additionalProperties": False,
             },
         },
@@ -527,13 +527,14 @@ INSPECTION_TOOLS = [
         "type": "function",
         "function": {
             "name": "read_file",
-            "description": "Read a UTF-8 text file below the current directory. Use this to inspect existing project files before editing them.",
+            "description": "Read a UTF-8 text file below the current directory before editing it. By default, each line is prefixed with its absolute 1-based line number and a '|'. The prefix is not part of the file.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "path": {"type": "string", "description": "Relative file path below the current directory."},
                     "start_line": {"type": "integer", "minimum": 1},
                     "end_line": {"type": "integer", "minimum": 1},
+                    "line_numbers": {"type": "boolean", "description": "Set false to return raw text without line-number prefixes."},
                 },
                 "required": ["path"],
                 "additionalProperties": False,
@@ -1932,20 +1933,8 @@ def _run_git_tool(cwd, name, arguments):
     }
 
 
-def _check_range(document, start_line, end_line, expected):
-    if start_line < 1 or end_line < start_line or end_line > len(document):
-        raise ValueError("line range is outside the editable snapshot")
-    actual = document[start_line - 1:end_line]
-    if actual != expected:
-        raise ValueError("expected text does not match the editable snapshot")
-
-
-def _normalize_expected(document, start_line, end_line, expected):
-    """Allow omitted trailing blank lines without relaxing content checks."""
-    if start_line < 1 or end_line < start_line or end_line > len(document):
-        raise ValueError("line range is outside the editable snapshot")
-
-    actual = document[start_line - 1:end_line]
+def _normalize_expected(actual, expected):
+    """Keep legacy explicit ranges compatible with trailing empty lines."""
     if len(expected) < len(actual):
         missing = actual[len(expected):]
         if expected == actual[:len(expected)] and all(line == "" for line in missing):
@@ -1955,6 +1944,45 @@ def _normalize_expected(document, start_line, end_line, expected):
         if expected[:len(actual)] == actual and all(line == "" for line in extra):
             return expected[:len(actual)]
     return expected
+
+
+def _checked_edit_range(document, name, arguments):
+    start = arguments.get("start_line")
+    expected = arguments.get("expected")
+    if type(start) is not int or start < 1:
+        raise ValueError(f"{name}: start_line must be a positive integer")
+    if not isinstance(expected, list) or not all(isinstance(line, str) for line in expected):
+        raise ValueError(f"{name}: expected must be a list of strings")
+
+    implied_end = start + len(expected) - 1
+    explicit_end = "end_line" in arguments
+    if not explicit_end and not expected:
+        raise ValueError(f"{name}: expected must contain at least one line when end_line is omitted")
+    end = arguments.get("end_line", implied_end)
+    if type(end) is not int or end < start:
+        raise ValueError(f"{name}: end_line must be an integer at least as large as start_line ({start})")
+    if end > len(document):
+        raise ValueError(f"{name}: lines {start}-{end} are outside the editable snapshot ({len(document)} lines)")
+
+    actual = document[start - 1:end]
+    if explicit_end:
+        expected = _normalize_expected(actual, expected)
+    if len(actual) != len(expected):
+        hint = (
+            f"If expected is complete, omit end_line or use end_line={implied_end}."
+            if expected else "Supply the exact text of the requested lines in expected."
+        )
+        raise ValueError(
+            f"{name}: expected length mismatch: lines {start}-{end} include {len(actual)} line(s), "
+            f"but expected contains {len(expected)}. {hint}"
+        )
+    for line_number, (current, supplied) in enumerate(zip(actual, expected), start):
+        if current != supplied:
+            raise ValueError(
+                f"{name}: expected text does not match line {line_number}; "
+                "re-read the current text and copy it exactly, without line-number prefixes."
+            )
+    return start, end
 
 
 def _safe_path(cwd, value, allow_root=False):
@@ -1989,7 +2017,14 @@ def _read_file(cwd, arguments):
     end = arguments.get("end_line", max(len(lines), 1))
     if not isinstance(start, int) or not isinstance(end, int) or start < 1 or end < start:
         raise ValueError("invalid line range")
-    content = "".join(lines[start - 1:end])
+    line_numbers = arguments.get("line_numbers", True)
+    if not isinstance(line_numbers, bool):
+        raise ValueError("read_file: line_numbers must be boolean")
+    selected = lines[start - 1:end]
+    content = (
+        "".join(f"{line_number}|{line}" for line_number, line in enumerate(selected, start))
+        if line_numbers else "".join(selected)
+    )
     return {"ok": True, "message": f"read {arguments['path']} lines {start}-{min(end, len(lines))}", "content": content}
 
 
@@ -2271,19 +2306,7 @@ def apply_filesystem_tool(cwd, name, arguments):
                 raise ValueError("insert content must contain strings")
             document[line - 1:line - 1] = content
         else:
-            start = arguments.get("start_line")
-            end = arguments.get("end_line")
-            expected = arguments.get("expected")
-            if not all(isinstance(value, int) for value in (start, end)):
-                raise ValueError(f"{name} has invalid file line range")
-            if not isinstance(expected, list):
-                raise ValueError(f"{name}: expected must be a list of strings, got {type(expected).__name__}")
-            if not all(isinstance(item, str) for item in expected):
-                raise ValueError(f"{name}: every expected item must be a string")
-            expected = _normalize_expected(document, start, end, expected)
-            if end - start + 1 != len(expected):
-                raise ValueError(f"{name} expected length does not match file line range")
-            _check_range(document, start, end, expected)
+            start, end = _checked_edit_range(document, name, arguments)
 
             replacement = [] if name == "delete_lines" else arguments.get("replacement")
             if not isinstance(replacement, list):
@@ -2491,19 +2514,7 @@ def apply_tool(document, name, arguments, cwd=None, extract_max_size=None):
         return {"ok": True, "message": f"inserted {len(content)} line(s) at {line}"}
 
     if name in ("buf_delete_lines", "buf_replace_lines"):
-        start = arguments.get("start_line")
-        end = arguments.get("end_line")
-        expected = arguments.get("expected")
-        if not all(isinstance(value, int) for value in (start, end)):
-            raise ValueError(f"{name} has invalid line range")
-        if not isinstance(expected, list):
-            raise ValueError(f"{name}: expected must be a list of strings, got {type(expected).__name__}")
-        if not all(isinstance(item, str) for item in expected):
-            raise ValueError(f"{name}: every expected item must be a string")
-        expected = _normalize_expected(document, start, end, expected)
-        if end - start + 1 != len(expected):
-            raise ValueError(f"{name} expected length does not match line range")
-        _check_range(document, start, end, expected)
+        start, end = _checked_edit_range(document, name, arguments)
 
         if name == "buf_delete_lines":
             replacement = []
@@ -2724,6 +2735,7 @@ def _edit_prompt(request, code, filetype, settings):
         "Do not use the displayed Vim line numbers as tool line arguments.\n\n"
 
         "For buf_delete_lines and buf_replace_lines, expected must match the current buffer text exactly. "
+        "Omit end_line to derive the range from start_line and the number of expected lines. "
         "Prefer the smallest possible edit and avoid including unchanged surrounding lines "
         "unless necessary. "
         "Validate changes with vim-make when appropriate, then stop.\n\n"

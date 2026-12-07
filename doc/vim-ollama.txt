@@ -185,6 +185,8 @@ TOOLS                                                       *vim-ollama-tools*
     both range and workspace sessions:
 
     read_file       Read a UTF-8 project file, optionally by line range.
+                    Lines are prefixed with their absolute number and '|'.
+                    Set line_numbers to false to return raw text.
     glob            Find project files using a wildcard pattern.
     grep            Search project file contents with a regular expression.
     list_files      List files below a project directory.
@@ -216,6 +218,11 @@ TOOLS                                                       *vim-ollama-tools*
     delete_file         Delete an existing project file.
     delete_folder       Delete an existing folder, optionally recursively.
     extract             Extract a tar or zip archive into the project.
+
+    The replace and delete tools take start_line and expected text, one entry
+    per line. Omit end_line to derive the inclusive end from the number of
+    expected lines. Do not copy the displayed line-number prefixes into
+    expected. The tools reject edits when the supplied text does not match.
 
     The following session and validation tools are available in Build mode.
     todowrite is also available in Plan mode; the validation and execution
