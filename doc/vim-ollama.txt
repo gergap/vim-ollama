@@ -242,7 +242,7 @@ TOOLS                                                       *vim-ollama-tools*
 WEB SEARCH PROVIDERS
     OllamaEdit, OllamaExplain, and OllamaQuickFix provide the read-only
     `websearch` and `webfetch` tools. `websearch` uses an OpenCode-compatible
-    MCP endpoint and supports two providers:
+    MCP endpoint and supports three providers:
 
     Exa:
         Uses `https://mcp.exa.ai/mcp` and the `web_search_exa` MCP tool.
@@ -256,18 +256,28 @@ WEB SEARCH PROVIDERS
         Parallel is the default fallback when Exa is not selected or its key
         is not present.
 
+    Keenable:
+        Uses `https://api.keenable.ai/mcp` and the `search_web_pages` MCP
+        tool. Only used when selected with
+        `OPENCODE_WEBSEARCH_PROVIDER=keenable`; it is never picked
+        automatically. Works without a key; set `KEENABLE_API_KEY` in Vim's
+        environment to send it as `X-API-Key` for higher rate limits.
+        Keenable logs the query and results with or without a key on its
+        default data policy (https://docs.keenable.ai/data-privacy).
+
     Select a provider explicitly with an environment variable before starting
     Vim:
 >
         OPENCODE_WEBSEARCH_PROVIDER=exa vim
         OPENCODE_WEBSEARCH_PROVIDER=parallel vim
+        OPENCODE_WEBSEARCH_PROVIDER=keenable vim
 <
     The provider can also be selected for the current shell:
 >
         export EXA_API_KEY='...'
         export OPENCODE_WEBSEARCH_PROVIDER=exa
 <
-    Provider quotas, billing, and rate limits are imposed by Exa or Parallel
+    Provider quotas, billing, and rate limits are imposed by the provider
     and are not defined by vim-ollama. They can change with the provider
     account and plan. vim-ollama does not maintain a separate websearch quota.
     Each websearch request has a 25-second timeout. `numResults` defaults to 8
