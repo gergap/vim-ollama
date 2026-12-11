@@ -90,7 +90,8 @@ integrate AI results into Vim.
 
 OllamaEdit provides OpenCode-like `websearch` and `webfetch` tools. Set
 `EXA_API_KEY` or `PARALLEL_API_KEY` to enable the corresponding web search
-provider; `OPENCODE_WEBSEARCH_PROVIDER=exa|parallel` can select one explicitly.
+provider; `OPENCODE_WEBSEARCH_PROVIDER=exa|parallel|keenable` can select one
+explicitly (Keenable is only used when selected; `KEENABLE_API_KEY` is optional).
 Web fetching accepts HTTP(S) URLs and returns text, markdown, or HTML.
 
 OllamaEdit supports Plan and Build modes in its conversation buffer. The header

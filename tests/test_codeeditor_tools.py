@@ -787,6 +787,59 @@ def test_websearch_uses_exa_mcp(monkeypatch):
     assert calls[0][1]["json"]["params"]["name"] == "web_search_exa"
 
 
+def _capture_websearch_post(monkeypatch):
+    calls = []
+    response = SimpleNamespace(
+        text='event: message\ndata: {"result":{"content":[{"type":"text","text":"keenable result"}]}}\n',
+    )
+    response.raise_for_status = lambda: None
+
+    def post(url, **kwargs):
+        calls.append((url, kwargs))
+        return response
+
+    monkeypatch.setattr(CodeEditor.requests, "post", post)
+    return calls
+
+
+def test_websearch_uses_keenable_mcp_when_selected(monkeypatch):
+    calls = _capture_websearch_post(monkeypatch)
+    monkeypatch.setenv("OPENCODE_WEBSEARCH_PROVIDER", "keenable")
+    monkeypatch.setenv("KEENABLE_API_KEY", "secret")
+
+    result = CodeEditor.apply_tool([], "websearch", {"query": "vim ollama", "numResults": 80})
+
+    assert result["content"] == "keenable result"
+    url, kwargs = calls[0]
+    assert url == "https://api.keenable.ai/mcp"
+    assert kwargs["headers"]["X-API-Key"] == "secret"
+    assert kwargs["headers"]["X-Keenable-Title"] == "vim-ollama"
+    assert kwargs["json"]["params"]["name"] == "search_web_pages"
+    assert kwargs["json"]["params"]["arguments"] == {"query": "vim ollama", "max_results": 50}
+
+
+def test_websearch_keenable_works_without_key(monkeypatch):
+    calls = _capture_websearch_post(monkeypatch)
+    monkeypatch.setenv("OPENCODE_WEBSEARCH_PROVIDER", "keenable")
+    monkeypatch.delenv("KEENABLE_API_KEY", raising=False)
+
+    CodeEditor.apply_tool([], "websearch", {"query": "vim ollama"})
+
+    assert "X-API-Key" not in calls[0][1]["headers"]
+    assert calls[0][1]["json"]["params"]["arguments"]["max_results"] == 8
+
+
+def test_websearch_default_ignores_keenable_key(monkeypatch):
+    calls = _capture_websearch_post(monkeypatch)
+    monkeypatch.delenv("OPENCODE_WEBSEARCH_PROVIDER", raising=False)
+    monkeypatch.delenv("EXA_API_KEY", raising=False)
+    monkeypatch.setenv("KEENABLE_API_KEY", "secret")
+
+    CodeEditor.apply_tool([], "websearch", {"query": "vim ollama"})
+
+    assert calls[0][0] == "https://search.parallel.ai/mcp"
+
+
 def test_grep_supports_file_paths(tmp_path):
     path = tmp_path / "main.c"
     path.write_text("int main(void) {}\n")
