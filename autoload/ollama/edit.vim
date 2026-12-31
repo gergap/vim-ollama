@@ -1172,16 +1172,17 @@ function! s:ConfirmSandbox(tool, command, ...) abort
     if l:choice == 3 || (l:has_smart && l:choice == 4)
         let l:permanent_command = l:has_smart && l:choice == 4 ? l:smart_command : l:approval_command
         let l:permanent_key = a:tool .. "\n" .. join(l:permanent_command, "\n")
-        let s:sandbox_permanent_approvals[l:permanent_key] = v:true
+        let l:updated = copy(s:sandbox_permanent_approvals)
+        let l:updated[l:permanent_key] = v:true
         try
-            call s:SaveSandboxPermanentApprovals(s:sandbox_permanent_approvals)
+            call s:SaveSandboxPermanentApprovals(l:updated)
         catch
-            call remove(s:sandbox_permanent_approvals, l:key)
             echohl WarningMsg
             echomsg 'Could not save permanent sandbox approval: ' .. v:exception
             echohl None
             return v:false
         endtry
+        let s:sandbox_permanent_approvals = l:updated
         return v:true
     endif
     return l:choice == 1
