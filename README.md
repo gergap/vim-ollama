@@ -111,11 +111,12 @@ completion tasks, while the second script is used for interactive chat
 conversations. The Vim plugin uses these scripts via I/O redirection to
 integrate AI results into Vim.
 
-OllamaEdit provides OpenCode-like `websearch` and `webfetch` tools. Set
+To allow OllamaEdit to send model-generated URLs and search queries to
+external services, set `let g:ollama_enable_web_tools = v:true` (off by default).
+`webfetch` accepts public HTTP(S) destinations only. For `websearch`, set
 `EXA_API_KEY` or `PARALLEL_API_KEY` to enable the corresponding web search
 provider; `OPENCODE_WEBSEARCH_PROVIDER=exa|parallel|keenable` can select one
 explicitly (Keenable is only used when selected; `KEENABLE_API_KEY` is optional).
-Web fetching accepts HTTP(S) URLs and returns text, markdown, or HTML.
 
 The OllamaEdit prompt shows `[Plan]` or `[Build]`. Press `<Tab>` at the prompt
 to switch modes before submitting a request. Plan mode can inspect files,

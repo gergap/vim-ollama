@@ -1012,7 +1012,7 @@ def test_explain_mode_exposes_only_inspection_tools(monkeypatch):
     monkeypatch.setattr(CodeEditor, "_ollama_request", request)
     operations, messages = CodeEditor._run_edit(
         "Why does main return zero?", ["int main() {}"], "c",
-        {"provider": "ollama", "range_mode": True, "explain_mode": True},
+        {"provider": "ollama", "range_mode": True, "explain_mode": True, "enable_web_tools": True},
     )
 
     names = {tool["function"]["name"] for tool in captured_tools}
@@ -1044,7 +1044,7 @@ def test_plan_mode_exposes_only_read_tools(monkeypatch):
 
     monkeypatch.setattr(CodeEditor, "_ollama_request", request)
     operations, messages = CodeEditor._run_edit(
-        "plan the change", [], "", {"provider": "ollama", "range_mode": False, "mode": "plan"}
+        "plan the change", [], "", {"provider": "ollama", "range_mode": False, "mode": "plan", "enable_web_tools": True}
     )
 
     names = {tool["function"]["name"] for tool in captured_tools}
@@ -1854,7 +1854,9 @@ def test_websearch_uses_exa_mcp(monkeypatch):
     result = CodeEditor.apply_tool([], "websearch", {"query": "vim ollama"})
 
     assert result["content"] == "result"
-    assert "exaApiKey=secret" in calls[0][0]
+    assert calls[0][0] == "https://mcp.exa.ai/mcp"
+    assert calls[0][1]["headers"]["X-API-Key"] == "secret"
+    assert calls[0][1]["allow_redirects"] is False
     assert calls[0][1]["json"]["params"]["name"] == "web_search_exa"
 
 
@@ -1904,11 +1906,30 @@ def test_websearch_default_ignores_keenable_key(monkeypatch):
     calls = _capture_websearch_post(monkeypatch)
     monkeypatch.delenv("OPENCODE_WEBSEARCH_PROVIDER", raising=False)
     monkeypatch.delenv("EXA_API_KEY", raising=False)
+    monkeypatch.delenv("PARALLEL_API_KEY", raising=False)
     monkeypatch.setenv("KEENABLE_API_KEY", "secret")
 
+    with pytest.raises(ValueError, match="configured search provider"):
+        CodeEditor.apply_tool([], "websearch", {"query": "vim ollama"})
+    assert not calls
+    monkeypatch.setenv("PARALLEL_API_KEY", "test")
     CodeEditor.apply_tool([], "websearch", {"query": "vim ollama"})
 
     assert calls[0][0] == "https://search.parallel.ai/mcp"
+
+
+@pytest.mark.parametrize("mode", ["plan", "build"])
+def test_web_tools_disabled_at_dispatch(monkeypatch, mode):
+    def request(messages, settings, tools):
+        assert not CodeEditor.WEB_TOOL_NAMES.intersection(t["function"]["name"] for t in tools)
+        if messages[-1].get("role") == "tool":
+            return {"content": "done"}
+        return {"tool_calls": [{"function": {"name": "webfetch", "arguments": {}}}]}
+
+    monkeypatch.setattr(CodeEditor, "_ollama_request", request)
+    monkeypatch.setattr(CodeEditor, "_webfetch", lambda args: pytest.fail("disabled tool ran"))
+    _, messages = CodeEditor._run_edit("inspect", [], "", {"mode": mode})
+    assert "web tools are disabled" in messages[-2]["content"]
 
 
 @pytest.mark.parametrize("provider", ["exa", "parallel", "keenable"])

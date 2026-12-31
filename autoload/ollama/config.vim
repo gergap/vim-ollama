@@ -37,6 +37,7 @@ let s:help_text = {
 \ 'ollama_edit_prompt_history_limit': 'Maximum number of persistent OllamaEdit prompts (default=50).',
 \ 'ollama_use_agents_md_file': 'Use AGENTS.md project instructions for OllamaEdit (default=v:true).',
 \ 'ollama_use_claude_md_file': 'Use CLAUDE.md project instructions for OllamaEdit (default=v:true).',
+\ 'ollama_enable_web_tools': 'Allow model-generated web fetches and search queries (default=v:false).',
 \ 'ollama_enable_memory': 'Enable global Memory/USER.md context (default=v:true).',
 \ 'ollama_enable_skills': 'Enable Skills discovery (default=v:true).',
 \ 'ollama_enable_self_optimization': 'Enable guarded Skill self-optimization (default=v:true).',

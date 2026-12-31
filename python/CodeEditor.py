@@ -2326,8 +2326,13 @@ def _websearch(arguments):
     if search_type not in {"auto", "fast", "deep"} or livecrawl not in {"fallback", "preferred"}:
         raise ValueError("invalid websearch type or livecrawl mode")
     provider = os.environ.get("OPENCODE_WEBSEARCH_PROVIDER")
+    if not provider:
+        if os.environ.get("EXA_API_KEY"):
+            provider = "exa"
+        elif os.environ.get("PARALLEL_API_KEY"):
+            provider = "parallel"
     if provider not in {"exa", "parallel", "keenable"}:
-        provider = "exa" if os.environ.get("EXA_API_KEY") else "parallel"
+        raise ValueError("websearch requires a configured search provider")
     if provider == "keenable":
         # Opt-in only: used when OPENCODE_WEBSEARCH_PROVIDER=keenable is set.
         url = "https://api.keenable.ai/mcp"
@@ -2349,16 +2354,18 @@ def _websearch(arguments):
             headers["Authorization"] = "Bearer " + os.environ["PARALLEL_API_KEY"]
     else:
         api_key = os.environ.get("EXA_API_KEY")
-        url = "https://mcp.exa.ai/mcp" + (("?exaApiKey=" + requests.utils.quote(api_key, safe="")) if api_key else "")
+        url = "https://mcp.exa.ai/mcp"
         tool = "web_search_exa"
         payload = {"query": query, "type": search_type, "numResults": num_results, "livecrawl": livecrawl}
         if "contextMaxCharacters" in arguments:
             payload["contextMaxCharacters"] = arguments["contextMaxCharacters"]
         headers = {"Accept": "application/json, text/event-stream"}
+        if api_key:
+            headers["X-API-Key"] = api_key
     if provider == "parallel":
         headers["Accept"] = "application/json, text/event-stream"
     request = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": payload}}
-    response = requests.post(url, headers=headers, json=request, timeout=25)
+    response = requests.post(url, headers=headers, json=request, timeout=25, allow_redirects=False)
     response.raise_for_status()
     content = _parse_mcp_search_response(response.text) or "No search results found. Please try a different query."
     return {"ok": True, "message": f"searched the web for {query}", "content": content}
@@ -3559,6 +3566,8 @@ def _run_edit(request, code, filetype, settings):
             tools = tools + SKILL_MANAGE_TOOLS
             if self_optimization_enabled:
                 tools = tools + SELF_OPTIMIZATION_TOOLS
+    if not settings.get("enable_web_tools", False):
+        tools = [tool for tool in tools if tool["function"]["name"] not in WEB_TOOL_NAMES]
     if previous_messages:
         messages = list(previous_messages)
         system_prompt = _system_prompt(settings)
@@ -3718,6 +3727,8 @@ def _run_edit(request, code, filetype, settings):
             call_json = json.dumps(display_arguments, indent=2)
             _progress(f"Tool call: {name}\n{call_json}", tool=name, arguments=arguments, fold=True, fold_title=fold_title)
             try:
+                if name in WEB_TOOL_NAMES and name not in tool_names:
+                    raise ValueError("web tools are disabled")
                 if settings.get("explain_mode") and name not in tool_names:
                     raise ValueError("tool is not available in read-only Explain mode")
                 if mode == "plan" and name not in PLAN_TOOL_NAMES and name not in SKILL_TOOL_NAMES:

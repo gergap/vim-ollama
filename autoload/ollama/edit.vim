@@ -1884,6 +1884,7 @@ function! s:StartEditSession(request, code, filetype, settings) abort
                 \ 'cwd': getcwd(),
                 \ 'continue_history': get(a:settings, 'continue_history', v:false),
                  \ 'instructions': get(g:, 'ollama_edit_instructions', ''),
+                 \ 'enable_web_tools': get(g:, 'ollama_enable_web_tools', v:false),
                  \ 'enable_memory': get(g:, 'ollama_enable_memory', v:true),
                  \ 'enable_skills': get(g:, 'ollama_enable_skills', v:true),
                    \ 'enable_self_optimization': get(g:, 'ollama_enable_self_optimization', v:true),

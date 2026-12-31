@@ -204,8 +204,8 @@ TOOLS                                                       *vim-ollama-tools*
                     Patterns are limited to 4096 characters. Searches time
                     out after 100 ms per line or 10 seconds overall.
     list_files      List files below a project directory.
-    webfetch        Fetch content from an HTTP or HTTPS URL.
-    websearch       Search the web through the configured search provider.
+    webfetch        Fetch a public URL when |g:ollama_enable_web_tools| is set.
+    websearch       Search via a configured provider when web tools are enabled.
     git_status      Show the Git branch and working-tree status.
     git_log         Show recent Git commits.
     git_diff        Show current or staged Git changes.
@@ -494,7 +494,8 @@ SUBAGENT ANALYSIS                                             *vim-ollama-subage
 
                                                          *vim-ollama-websearch*
 WEB SEARCH PROVIDERS
-    OllamaEdit, OllamaExplain, and OllamaQuickFix provide the read-only
+    When |g:ollama_enable_web_tools| is enabled, OllamaEdit, OllamaExplain,
+    and OllamaQuickFix provide the
     `websearch` and `webfetch` tools. `websearch` uses an OpenCode-compatible
     MCP endpoint and supports three providers:
 
@@ -507,8 +508,8 @@ WEB SEARCH PROVIDERS
     Parallel:
         Uses `https://search.parallel.ai/mcp` and the `web_search` MCP tool.
         Set `PARALLEL_API_KEY` in Vim's environment to authenticate requests.
-        Parallel is the default fallback when Exa is not selected or its key
-        is not present.
+        Parallel is selected automatically only when its key is set and
+        EXA_API_KEY is absent. Without a key, select a provider explicitly.
 
     Keenable:
         Uses `https://api.keenable.ai/mcp` and the `search_web_pages` MCP
@@ -1047,6 +1048,17 @@ g:ollama_use_claude_md_file
     - Example:
 >
         let g:ollama_use_claude_md_file = v:false
+<
+
+                                                   *g:ollama_enable_web_tools*
+g:ollama_enable_web_tools
+    - Description: Allow model-generated web requests, including in Plan
+      mode. URLs and queries may contain project data. These Python tools
+      run outside bubblewrap. See |vim-ollama-websearch|.
+    - Default: v:false
+    - Example:
+>
+        let g:ollama_enable_web_tools = v:true
 <
 
                                                    *g:ollama_enable_memory*
