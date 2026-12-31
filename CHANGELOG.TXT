@@ -26,7 +26,8 @@ All notable changes to this project will be documented in this file.
 - Add persistent prompt history, global memory and user preferences,
   automatic context compaction, and read-only subagents.
 - Add web search, including optional Keenable support, web page retrieval,
-  and archive extraction.
+  and archive extraction. Web tools are opt-in: set
+  `let g:ollama_enable_web_tools = v:true` to enable public web requests.
 - Show task and context usage in vim-airline. Add optional streamed thinking
   and configurable reasoning effort for OllamaEdit.
 - Cycle through alternative code completions and improve fill-in-the-middle
@@ -41,6 +42,11 @@ All notable changes to this project will be documented in this file.
   persistent sandbox approvals. Older wildcard approvals may prompt again.
 
 ### Fixes
+- Limit grep runtime. Existing plugin venv users should run
+  `:Ollama pipinstall` to install the new Python `regex` dependency.
+- Restrict project instructions to the nearest Git root, check all checker
+  path components, and require one-time consent for unsandboxed executable copies.
+- Move Python logs to `~/.cache/vim-ollama/logs` and make raw channel logs opt-in.
 - Preserve separate streamed tool calls and report Ollama stream errors.
 - Keep tool results paired with their calls during context compaction.
 - Improve provider discovery, redact API credentials from logs, and fix

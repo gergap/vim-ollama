@@ -131,6 +131,9 @@ Skills discovery is controlled separately by `g:ollama_enable_skills`; see
 You can also use OpenAI-compatible endpoints for completion, chat, and editing.
 The official OpenAI service requires an [API key](https://platform.openai.com/api-keys).
 Local servers such as LM Studio do not require an OpenAI account.
+Remote providers receive the context sent for inference, which can include
+source code, project instructions, memory, and tool results. For local-only
+work, use local model endpoints and leave web tools disabled.
 
 The plugin now also supports Mistral AI. See [Mistral Quickstart](https://docs.mistral.ai/getting-started/quickstart)
 for more information on creating an account and API keys.
