@@ -2816,6 +2816,7 @@ def _ollama_request(messages, settings, tools):
     thinking_pending_chars = 0
     thinking_last_report = time.monotonic()
     tool_calls = []
+    fragments = {}
     usage = {}
     done_reason = None
     with requests.post(
@@ -2849,15 +2850,23 @@ def _ollama_request(messages, settings, tools):
                         thinking_pending_chars = 0
                         thinking_last_report = now
             for index, call in enumerate(chunk.get("tool_calls") or []):
-                while len(tool_calls) <= index:
-                    tool_calls.append({"function": {}})
-                target = tool_calls[index]
+                function = call.get("function") or {}
+                arguments = function.get("arguments")
+                # Native Ollama streams complete calls, often one per chunk.
+                # Only string argument deltas need assembly across chunks.
+                key = call.get("index", function.get("index", index))
+                target = fragments.get(key) if isinstance(arguments, str) else None
+                if target and call.get("id") and target.get("id") != call["id"]:
+                    target = None
+                if target is None:
+                    target = {"function": {}}
+                    tool_calls.append(target)
+                    if not isinstance(arguments, dict):
+                        fragments[key] = target
                 if call.get("id"):
                     target["id"] = call["id"]
-                function = call.get("function") or {}
                 if function.get("name"):
                     target["function"]["name"] = function["name"]
-                arguments = function.get("arguments")
                 if isinstance(arguments, str):
                     target["function"]["arguments"] = target["function"].get("arguments", "") + arguments
                 elif isinstance(arguments, dict):

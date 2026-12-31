@@ -1370,6 +1370,32 @@ def test_reasoning_only_response_requests_continuation(monkeypatch):
     )
 
 
+def stream_edit_chunks(monkeypatch, chunks):
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def raise_for_status(self):
+            pass
+
+        def iter_lines(self, decode_unicode=True):
+            return map(json.dumps, chunks)
+
+    monkeypatch.setattr(CodeEditor, "_check_ollama_tool_support", lambda settings: None)
+    monkeypatch.setattr(CodeEditor.requests, "post", lambda *args, **kwargs: Response())
+    return CodeEditor._ollama_request([], {}, [])
+
+
+def test_stream_preserves_separate_ollama_calls(monkeypatch):
+    calls = [{"function": {"name": "read_file", "arguments": {"path": path}}}
+             for path in ("a", "b")]
+    chunks = [{"message": {"tool_calls": [call]}} for call in calls]
+    assert stream_edit_chunks(monkeypatch, chunks)["tool_calls"] == calls
+
+
 @pytest.mark.parametrize("effort", [None, "", "low", "medium", "high"])
 def test_ollama_request_can_report_streamed_thinking(monkeypatch, effort):
     class Response:
