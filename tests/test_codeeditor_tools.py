@@ -1389,6 +1389,11 @@ def stream_edit_chunks(monkeypatch, chunks):
     return CodeEditor._ollama_request([], {}, [])
 
 
+def test_stream_error_does_not_return_partial_edits(monkeypatch):
+    with pytest.raises(ValueError, match="model stopped"):
+        stream_edit_chunks(monkeypatch, [{"message": {"content": "partial"}}, {"error": "model stopped"}])
+
+
 def test_stream_preserves_separate_ollama_calls(monkeypatch):
     calls = [{"function": {"name": "read_file", "arguments": {"path": path}}}
              for path in ("a", "b")]

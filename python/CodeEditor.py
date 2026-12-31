@@ -2832,6 +2832,8 @@ def _ollama_request(messages, settings, tools):
             if not line:
                 continue
             payload = json.loads(line)
+            if payload.get("error"):
+                raise ValueError(f"Ollama stream error: {payload['error']}")
             if payload.get("done_reason"):
                 done_reason = payload["done_reason"]
             chunk = payload.get("message") or {}
