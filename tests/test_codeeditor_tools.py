@@ -1,3 +1,4 @@
+import json
 import sys
 import stat
 import tarfile
@@ -785,6 +786,114 @@ def test_websearch_uses_exa_mcp(monkeypatch):
     assert result["content"] == "result"
     assert "exaApiKey=secret" in calls[0][0]
     assert calls[0][1]["json"]["params"]["name"] == "web_search_exa"
+
+
+def _capture_websearch_post(monkeypatch):
+    calls = []
+    response = SimpleNamespace(
+        text='event: message\ndata: {"result":{"content":[{"type":"text","text":"keenable result"}]}}\n',
+    )
+    response.raise_for_status = lambda: None
+
+    def post(url, **kwargs):
+        calls.append((url, kwargs))
+        return response
+
+    monkeypatch.setattr(CodeEditor.requests, "post", post)
+    return calls
+
+
+def test_websearch_uses_keenable_mcp_when_selected(monkeypatch):
+    calls = _capture_websearch_post(monkeypatch)
+    monkeypatch.setenv("OPENCODE_WEBSEARCH_PROVIDER", "keenable")
+    monkeypatch.setenv("KEENABLE_API_KEY", "secret")
+
+    result = CodeEditor.apply_tool([], "websearch", {"query": "vim ollama", "numResults": 80})
+
+    assert result["content"] == "keenable result"
+    url, kwargs = calls[0]
+    assert url == "https://api.keenable.ai/mcp"
+    assert kwargs["headers"]["X-API-Key"] == "secret"
+    assert kwargs["headers"]["X-Keenable-Title"] == "vim-ollama"
+    assert kwargs["json"]["params"]["name"] == "search_web_pages"
+    assert kwargs["json"]["params"]["arguments"] == {"query": "vim ollama", "max_results": 50}
+
+
+def test_websearch_keenable_works_without_key(monkeypatch):
+    calls = _capture_websearch_post(monkeypatch)
+    monkeypatch.setenv("OPENCODE_WEBSEARCH_PROVIDER", "keenable")
+    monkeypatch.delenv("KEENABLE_API_KEY", raising=False)
+
+    CodeEditor.apply_tool([], "websearch", {"query": "vim ollama"})
+
+    assert "X-API-Key" not in calls[0][1]["headers"]
+    assert calls[0][1]["json"]["params"]["arguments"]["max_results"] == 8
+
+
+def test_websearch_default_ignores_keenable_key(monkeypatch):
+    calls = _capture_websearch_post(monkeypatch)
+    monkeypatch.delenv("OPENCODE_WEBSEARCH_PROVIDER", raising=False)
+    monkeypatch.delenv("EXA_API_KEY", raising=False)
+    monkeypatch.setenv("KEENABLE_API_KEY", "secret")
+
+    CodeEditor.apply_tool([], "websearch", {"query": "vim ollama"})
+
+    assert calls[0][0] == "https://search.parallel.ai/mcp"
+
+
+@pytest.mark.parametrize("provider", ["exa", "parallel", "keenable"])
+@pytest.mark.parametrize("sse", [False, True])
+def test_websearch_reports_mcp_tool_errors(monkeypatch, provider, sse):
+    monkeypatch.setenv("OPENCODE_WEBSEARCH_PROVIDER", provider)
+    payload = json.dumps({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+            "isError": True,
+            "content": [
+                {"type": "text", "text": "Error: rate limit exceeded (rate_limited)"},
+                {"type": "text", "text": "Retry after: 30s"},
+            ],
+        },
+    })
+    response = SimpleNamespace(text=f"event: message\ndata: {payload}\n\n" if sse else payload)
+    response.raise_for_status = lambda: None
+    monkeypatch.setattr(CodeEditor.requests, "post", lambda *args, **kwargs: response)
+
+    with pytest.raises(RuntimeError) as error:
+        CodeEditor.apply_tool([], "websearch", {"query": "vim ollama"})
+
+    assert str(error.value) == (
+        "websearch failed: Error: rate limit exceeded (rate_limited)\nRetry after: 30s"
+    )
+
+
+def test_mcp_search_error_without_text_uses_fallback():
+    body = json.dumps({"result": {"isError": True, "content": []}})
+    with pytest.raises(RuntimeError, match="MCP tool returned an error"):
+        CodeEditor._parse_mcp_search_response(body)
+
+
+@pytest.mark.parametrize("error_flag", [{}, {"isError": False}])
+@pytest.mark.parametrize("provider", ["exa", "parallel", "keenable"])
+def test_websearch_keeps_successful_mcp_results(monkeypatch, provider, error_flag):
+    monkeypatch.setenv("OPENCODE_WEBSEARCH_PROVIDER", provider)
+    response = SimpleNamespace(text=json.dumps({
+        "result": {
+            **error_flag,
+            "content": [
+                {"type": "image", "data": ""},
+                {"type": "text", "text": "first result"},
+                {"type": "text", "text": "second result"},
+            ],
+        },
+    }))
+    response.raise_for_status = lambda: None
+    monkeypatch.setattr(CodeEditor.requests, "post", lambda *args, **kwargs: response)
+
+    result = CodeEditor.apply_tool([], "websearch", {"query": "vim ollama"})
+
+    assert result == {"ok": True, "message": "searched the web for vim ollama", "content": "first result"}
 
 
 def test_grep_supports_file_paths(tmp_path):

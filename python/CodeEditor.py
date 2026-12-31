@@ -1096,6 +1096,15 @@ def _parse_mcp_search_response(body):
             continue
         try:
             data = json.loads(payload)
+            result = data.get("result", {})
+            if isinstance(result, dict) and result.get("isError") is True:
+                error_content = result.get("content")
+                messages = []
+                if isinstance(error_content, list):
+                    for item in error_content:
+                        if isinstance(item, dict) and isinstance(item.get("text"), str) and item["text"]:
+                            messages.append(item["text"])
+                raise RuntimeError("websearch failed: " + ("\n".join(messages) or "MCP tool returned an error"))
             content = data.get("result", {}).get("content", [])
             for item in content:
                 if item.get("text"):
@@ -1117,9 +1126,21 @@ def _websearch(arguments):
     if search_type not in {"auto", "fast", "deep"} or livecrawl not in {"fallback", "preferred"}:
         raise ValueError("invalid websearch type or livecrawl mode")
     provider = os.environ.get("OPENCODE_WEBSEARCH_PROVIDER")
-    if provider not in {"exa", "parallel"}:
+    if provider not in {"exa", "parallel", "keenable"}:
         provider = "exa" if os.environ.get("EXA_API_KEY") else "parallel"
-    if provider == "parallel":
+    if provider == "keenable":
+        # Opt-in only: used when OPENCODE_WEBSEARCH_PROVIDER=keenable is set.
+        url = "https://api.keenable.ai/mcp"
+        tool = "search_web_pages"
+        payload = {"query": query, "max_results": max(1, min(int(num_results), 50))}
+        headers = {
+            "Accept": "application/json, text/event-stream",
+            "User-Agent": "OllamaEdit/1.0",
+            "X-Keenable-Title": "vim-ollama",
+        }
+        if os.environ.get("KEENABLE_API_KEY"):
+            headers["X-API-Key"] = os.environ["KEENABLE_API_KEY"]
+    elif provider == "parallel":
         url = "https://search.parallel.ai/mcp"
         tool = "web_search"
         payload = {"objective": query, "search_queries": [query]}
