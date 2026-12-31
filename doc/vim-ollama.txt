@@ -1,4 +1,4 @@
-" vim-ollama.txt   For Vim version 8.0 or later  Last change: 2026-09-05
+" vim-ollama.txt   For Vim version 8.0 or later  Last change: 2026-12-31
 
                                                                   *vim-ollama*
 

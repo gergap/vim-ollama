@@ -3,11 +3,47 @@
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased] - Planned changes and ideas...
+- Generic template support read from the model itself.
+
+## [Version 1.4] - 2026-12-31
+
+### Skills for OllamaEdit
+- Reuse workflows stored in `SKILL.md` files. OllamaEdit discovers Skills
+  automatically and loads relevant instructions with `find_skill`.
+- Share project Skills in `.skills/` at the Git root or keep personal Skills
+  in `~/.vim/config/skills/`. Project Skills take precedence over global
+  Skills, which override bundled Skills with the same name.
+- Include bundled Skills for Vim-Ollama configuration and bubblewrap diagnostics.
+- Create and update Skills with `skill_manage` in workspace Build mode.
+  `skill_optimize` can propose improvements based on repeated workflows
+  and feedback. Applying these proposals requires confirmation by default.
+- See `:help vim-ollama-skills` to get started.
+
+### Editing and chat
+- Switch between read-only Plan mode and Build mode, track tasks in a TODO
+  list, and answer clarification questions in Vim popup menus.
+- Add persistent prompt history, global memory and user preferences,
+  automatic context compaction, and read-only subagents.
+- Add web search, including optional Keenable support, web page retrieval,
+  and archive extraction.
+- Show task and context usage in vim-airline. Add optional streamed thinking
+  and configurable reasoning effort for OllamaEdit.
+- Cycle through alternative code completions and improve fill-in-the-middle
+  completion stopping.
+
+### Builds and sandboxing
 - Add Cargo build support to `mk`, including sandboxed Cargo/rustup cache
   access and Rust-aware quickfix error formats for `:OllamaQuickFix` and the
   `vim-make` tool.
 - Run `mk` from source subdirectories or inside an existing CMake build tree.
-- Generic template support read from the model itself.
+- Add executable and network allowlists, read-only path mappings, and
+  persistent sandbox approvals. Older wildcard approvals may prompt again.
+
+### Fixes
+- Preserve separate streamed tool calls and report Ollama stream errors.
+- Keep tool results paired with their calls during context compaction.
+- Improve provider discovery, redact API credentials from logs, and fix
+  interactions with vim-markdown.
 
 ## [Version 1.3] - 2026-09-05
 

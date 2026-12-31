@@ -9,19 +9,19 @@ can run locally and does not require cloud services, thus preserving your privac
 
 ## Latest News
 
-### Vim-Ollama V1.3.0
+### Vim-Ollama V1.4.0
 
-V1.3.0 introduces **OllamaEdit**, a tool-based AI coding workflow for Vim. It
-can inspect the selected code or project workspace, apply targeted changes,
-run validation tools, and iterate on compiler diagnostics with
-`:OllamaQuickFix`. The workflow keeps changes under Vim’s control while
-supporting secure sandboxed project tools where available.
+**OllamaEdit now supports Skills.** Write a workflow once in a `SKILL.md`
+file and OllamaEdit can load it when a task calls for it. For example, put
+your team's review checklist in `.skills/code-review/SKILL.md` at the Git
+root, or keep personal workflows in `~/.vim/config/skills/`.
 
-V1.3.0 also adds support for thinking models, presenting their reasoning output
-in folded sections that can be opened when needed.
+Skills are enabled by default. Try the bundled Skills for configuring
+Vim-Ollama and diagnosing bubblewrap issues, or see `:help vim-ollama-skills`
+to write your own. See the [changelog](CHANGELOG.TXT) for all changes.
 
 > [!WARNING]
-> OllamaEdit is a new tool-based feature. Giving an AI control over project
+> Giving OllamaEdit control over project
 > files and tools carries security risks, even when sandboxing is enabled.
 > Sandboxing reduces the attack surface but does not guarantee safety. Review
 > the requested operations and resulting changes before trusting them.
@@ -46,7 +46,7 @@ alternative for me. I prefer using Vim in the terminal and do not want to switch
 
 - Intelligent AI-based code completion (aka tab completion)
 - Integrated chat support for code reviews and other interactions
-- OllamaEdit: AI-assisted code editing based on natural language (NEW in 1.3)
+- OllamaEdit: AI-assisted code editing based on natural language
   - Edit a selected range or work across the project workspace
   - Inspect files, apply changes, and validate the result with build tools
   - Search the web with `websearch` and retrieve pages with `webfetch`
