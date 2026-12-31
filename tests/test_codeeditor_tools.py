@@ -89,6 +89,20 @@ def test_autocompact_summarizes_old_turns_and_preserves_recent_state():
     assert messages[-1]["content"] == "recent result"
 
 
+def test_autocompact_keeps_consecutive_tool_rounds_intact():
+    messages = [{"role": "system", "content": "rules"}, {"role": "user", "content": "inspect"}]
+    for key in ("first", "second"):
+        messages.extend([
+            {"role": "assistant", "tool_calls": [{"id": key}]},
+            {"role": "tool", "tool_call_id": key, "content": "result"},
+        ])
+    settings = {"enable_autocompact": True, "autocompact_context_limit": 1024,
+                "autocompact_threshold": 0.01, "autocompact_recent_messages": 1}
+    assert CodeEditor._maybe_compact_messages(messages, settings, [])
+    assert [m["role"] for m in messages] == ["system", "user", "assistant", "tool"]
+    assert messages[-1]["tool_call_id"] == "second"
+
+
 def test_autocompact_is_disabled_without_touching_messages():
     messages = [
         {"role": "system", "content": "rules"},

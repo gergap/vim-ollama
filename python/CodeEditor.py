@@ -3047,7 +3047,7 @@ def _maybe_compact_messages(messages, settings, tools):
     while start > len(system) and messages[start].get("role") == "tool":
         start -= 1
     if (start > len(system) and messages[start].get("role") == "assistant"
-            and messages[start].get("tool_calls")):
+            and messages[start].get("tool_calls") and messages[start - 1].get("role") == "user"):
         start -= 1
     older = messages[len(system):start]
     if older:
