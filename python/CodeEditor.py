@@ -2703,6 +2703,7 @@ def _edit_prompt(request, code, filetype, settings):
 
     if settings.get("explain_mode", False):
         return (
+            f"User request:\n{request}\n\n"
             f"Explain the following {filetype or 'text'} code in detail.\n\n"
             "Describe its purpose, important control flow, dependencies, and any relevant issues. "
             "This is a read-only explanation request. Do not call tools if not necessary. "

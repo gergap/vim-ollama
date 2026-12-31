@@ -979,7 +979,7 @@ def test_explain_mode_exposes_only_inspection_tools(monkeypatch):
 
     monkeypatch.setattr(CodeEditor, "_ollama_request", request)
     operations, messages = CodeEditor._run_edit(
-        "explain it", ["int main() {}"], "c",
+        "Why does main return zero?", ["int main() {}"], "c",
         {"provider": "ollama", "range_mode": True, "explain_mode": True},
     )
 
@@ -987,6 +987,7 @@ def test_explain_mode_exposes_only_inspection_tools(monkeypatch):
     assert names == {"question", "read_file", "glob", "grep", "list_files", "webfetch", "websearch"}
     assert operations == []
     assert "read-only" in messages[1]["content"]
+    assert "Why does main return zero?" in messages[1]["content"]
 
 
 def test_explain_mode_rejects_unadvertised_edits(monkeypatch):
