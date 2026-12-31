@@ -3427,7 +3427,7 @@ def _run_edit(request, code, filetype, settings):
     self_optimization_enabled = settings.get("enable_self_optimization", False)
     subagents_enabled = settings.get("enable_subagents", False)
     if mode == "plan":
-        tools = [tool for tool in TODO_TOOLS + INSPECTION_TOOLS + WEB_TOOLS + AVAILABLE_GIT_TOOLS
+        tools = [tool for tool in TODO_TOOLS + QUESTION_TOOLS + INSPECTION_TOOLS + WEB_TOOLS + AVAILABLE_GIT_TOOLS
                  if tool["function"]["name"] in PLAN_TOOL_NAMES]
         if subagents_enabled:
             tools += SUBAGENT_TOOLS

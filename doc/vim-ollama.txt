@@ -195,6 +195,7 @@ TOOLS                                                       *vim-ollama-tools*
     git_status      Show the Git branch and working-tree status.
     git_log         Show recent Git commits.
     git_diff        Show current or staged Git changes.
+    question        Ask for clarification using a popup menu.
     todowrite       Replace the TODO list kept in the current Vim session. This
                     does not create or modify project files and is available in
                     Plan and Build modes.
