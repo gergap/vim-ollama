@@ -1002,7 +1002,14 @@ function! s:LoadSandboxPermanentApprovals() abort
         let l:approvals = json_decode(join(readfile(l:file), "\n"))
         if type(l:approvals) == v:t_dict
             " Read the original key/value format for migration.
-            return l:approvals
+            let l:legacy = l:approvals
+            let l:approvals = []
+            for [l:key, l:allowed] in items(l:legacy)
+                let l:parts = split(l:key, "\n", 1)
+                if l:allowed && len(l:parts) >= 2
+                    call add(l:approvals, {'tool': l:parts[0], 'command': l:parts[1:]})
+                endif
+            endfor
         endif
         if type(l:approvals) != v:t_list
             return {}
@@ -1017,7 +1024,8 @@ function! s:LoadSandboxPermanentApprovals() abort
             if !empty(filter(copy(l:approval.command), 'type(v:val) != v:t_string'))
                 continue
             endif
-            let l:key = l:approval.tool .. "\n" .. join(l:approval.command, "\n")
+            let l:smart = get(l:approval, 'smart', v:false) is v:true
+            let l:key = json_encode([l:approval.tool, l:approval.command, l:smart ? 1 : 0])
             let l:keys[l:key] = v:true
         endfor
         return l:keys
@@ -1035,59 +1043,28 @@ function! s:SaveSandboxPermanentApprovals(approvals) abort
     if getftype(l:file) ==# 'link'
         throw 'permanent sandbox approval file must not be a symbolic link'
     endif
-    let l:lines = ['[']
-    let l:keys = keys(a:approvals)
-    let l:key_count = 0
-    for l:key in l:keys
-        let l:parts = split(l:key, "\n")
-        if len(l:parts) >= 2 && !empty(l:parts[0])
-            let l:key_count += 1
-        endif
+    let l:records = []
+    for l:key in keys(a:approvals)
+        let [l:tool, l:command, l:smart] = json_decode(l:key)
+        call add(l:records, {'tool': l:tool, 'command': l:command, 'smart': l:smart ? v:true : v:false})
     endfor
-    let l:key_index = 0
-    for l:key in l:keys
-        let l:parts = split(l:key, "\n")
-        if len(l:parts) < 2 || empty(l:parts[0])
-            continue
-        endif
-        let l:tool = remove(l:parts, 0)
-        call add(l:lines, '  {')
-        call add(l:lines, '    "tool": ' .. json_encode(l:tool) .. ',')
-        call add(l:lines, '    "command": [')
-        for l:argument_index in range(len(l:parts))
-            let l:comma = l:argument_index + 1 < len(l:parts) ? ',' : ''
-            call add(l:lines, '      ' .. json_encode(l:parts[l:argument_index]) .. l:comma)
-        endfor
-        call add(l:lines, '    ]')
-        let l:key_index += 1
-        call add(l:lines, '  }' .. (l:key_index < l:key_count ? ',' : ''))
-    endfor
-    call add(l:lines, ']')
-    call writefile(l:lines, l:file, 's')
+    call writefile([json_encode(l:records)], l:file, 's')
 endfunction
 
 function! s:SandboxApprovalMatches(approvals, tool, command) abort
-    let l:exact_key = a:tool .. "\n" .. join(a:command, "\n")
+    let l:exact_key = json_encode([a:tool, a:command, 0])
     if get(a:approvals, l:exact_key, v:false)
         return v:true
     endif
     for l:key in keys(a:approvals)
-        let l:parts = split(l:key, "\n")
-        if len(l:parts) < 3 || l:parts[0] !=# a:tool
+        let [l:tool, l:pattern, l:smart] = json_decode(l:key)
+        if !l:smart || l:tool !=# a:tool || len(l:pattern) < 2
             continue
         endif
-        let l:pattern = l:parts[1:]
         if l:pattern[-1] !=# '*' || len(a:command) < len(l:pattern)
             continue
         endif
-        let l:matches = v:true
-        for l:index in range(len(l:pattern) - 2)
-            if l:pattern[l:index] !=# a:command[l:index]
-                let l:matches = v:false
-                break
-            endif
-        endfor
-        if l:matches
+        if l:pattern[:-2] ==# a:command[:len(l:pattern) - 2]
             return v:true
         endif
     endfor
@@ -1128,7 +1105,7 @@ function! s:ConfirmSandbox(tool, command, ...) abort
         endif
         return v:true
     endif
-    let l:key = a:tool .. "\n" .. join(l:approval_command, "\n")
+    let l:key = json_encode([a:tool, l:approval_command, 0])
     if s:SandboxApprovalMatches(s:sandbox_session_approvals, a:tool, l:approval_command)
         if l:allowlisted
             call ollama#edit#AppendProgress('Execution allowed per allowlist')
@@ -1171,7 +1148,7 @@ function! s:ConfirmSandbox(tool, command, ...) abort
     endif
     if l:choice == 3 || (l:has_smart && l:choice == 4)
         let l:permanent_command = l:has_smart && l:choice == 4 ? l:smart_command : l:approval_command
-        let l:permanent_key = a:tool .. "\n" .. join(l:permanent_command, "\n")
+        let l:permanent_key = json_encode([a:tool, l:permanent_command, l:choice == 4 ? 1 : 0])
         let l:updated = copy(s:sandbox_permanent_approvals)
         let l:updated[l:permanent_key] = v:true
         try

@@ -1214,7 +1214,9 @@ g:ollama_bwrap_confirm
       top-level `glab` group. The wildcard matches argument tokens only; it is never
       passed to a shell. Permanent sandbox approvals are stored in
       `~/.vim/config/ollama-sandbox-approvals.json` as structured records
-      containing `tool` and a `command` array. Bubblewrap wrapper arguments are
+      containing `tool`, a `command` array and a `smart` flag. Records without
+      the flag are treated as exact, so older wildcard approvals may prompt
+      again. Bubblewrap wrapper arguments are
       not stored. Older key/value files are read and migrated when a new
       permanent approval is saved. Exact approvals remain available when a
       smart pattern would be too broad. `vim-make` is not prompted.
