@@ -3447,7 +3447,7 @@ def _run_edit(request, code, filetype, settings):
             tools = [tool for tool in tools if tool["function"]["name"] != "vim-check"]
     if skills_enabled:
         tools = tools + SKILL_TOOLS
-        if mode == "build" and not range_mode:
+        if mode == "build" and not range_mode and not settings.get("explain_mode"):
             tools = tools + SKILL_MANAGE_TOOLS
             if self_optimization_enabled:
                 tools = tools + SELF_OPTIMIZATION_TOOLS
@@ -3610,6 +3610,8 @@ def _run_edit(request, code, filetype, settings):
             call_json = json.dumps(display_arguments, indent=2)
             _progress(f"Tool call: {name}\n{call_json}", tool=name, arguments=arguments, fold=True, fold_title=fold_title)
             try:
+                if settings.get("explain_mode") and name not in tool_names:
+                    raise ValueError("tool is not available in read-only Explain mode")
                 if mode == "plan" and name not in PLAN_TOOL_NAMES and name not in SKILL_TOOL_NAMES:
                     raise ValueError("tool is not available in Plan mode; Plan mode is read-only")
                 if name in SUBAGENT_TOOL_NAMES:
@@ -3713,6 +3715,7 @@ def _run_edit(request, code, filetype, settings):
 def _maybe_run_self_optimization_review(messages, settings):
     global g_self_optimization_iterations
     if (not settings.get("enable_self_optimization", False)
+            or settings.get("explain_mode")
             or not settings.get("enable_skills", False)
             or settings.get("mode", "build") != "build"
             or settings.get("range_mode", True)):

@@ -968,6 +968,18 @@ def test_explain_mode_exposes_only_inspection_tools(monkeypatch):
     assert "read-only" in messages[1]["content"]
 
 
+def test_explain_mode_rejects_unadvertised_edits(monkeypatch):
+    responses = iter([
+        {"tool_calls": [{"function": {"name": "buf_insert_lines",
+                                      "arguments": {"line": 1, "content": ["new"]}}}]},
+        {"content": "Explanation"},
+    ])
+    monkeypatch.setattr(CodeEditor, "_ollama_request", lambda *args: next(responses))
+    operations, messages = CodeEditor._run_edit("explain", ["old"], "text", {"explain_mode": True})
+    assert operations == []
+    assert "read-only Explain" in next(m["content"] for m in messages if m.get("role") == "tool")
+
+
 def test_plan_mode_exposes_only_read_tools(monkeypatch):
     responses = iter([{"tool_calls": []}])
     captured_tools = []
