@@ -12,7 +12,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parents[1] / "python"))
 
 import CodeEditor
-from questions import question_payload
+from questions import QuestionStream, question_payload
 from CodeEditor import apply_tool
 
 
@@ -245,6 +245,22 @@ def test_subagent_rejects_traversal_and_symlink_paths(tmp_path):
     assert "parent-directory" in traversal["message"]
     assert symlink["status"] == "failed"
     assert "symlinks" in symlink["message"]
+
+
+def test_chat_question_must_be_the_whole_answer():
+    payload = '{"questions":[{"question":"Pick one","options":[{"label":"A"}]}]}'
+    emitted = []
+    answer = QuestionStream(emitted.append)
+    answer.feed("Example: ")
+    answer.feed(payload)
+    answer.finish()
+    assert emitted == ["Example: ", payload]
+    emitted.clear()
+    answer = QuestionStream(emitted.append)
+    for token in (" ", "{", payload[1:]):
+        answer.feed(token)
+    answer.finish()
+    assert len(emitted) == 1 and emitted[0].startswith("#Question{")
 
 
 def test_chat_question_defaults_for_popup():

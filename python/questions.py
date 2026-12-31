@@ -7,6 +7,30 @@ import json
 QUESTION_MARKER = "#Question"
 
 
+class QuestionStream:
+    """Buffer only answers whose first non-whitespace character starts JSON."""
+
+    def __init__(self, emit):
+        self.emit = emit
+        self.text = ""
+        self.streaming = None
+
+    def feed(self, token):
+        self.text += token
+        if self.streaming:
+            self.emit(token)
+        elif self.streaming is None and token.strip():
+            self.streaming = not token.lstrip().startswith("{")
+            if self.streaming:
+                self.emit(self.text)
+
+    def finish(self):
+        if self.streaming or not self.text:
+            return
+        payload = question_payload(self.text)
+        self.emit(QUESTION_MARKER + json.dumps(payload, separators=(",", ":")) if payload else self.text)
+
+
 def question_payload(content):
     """Return a validated question payload, or None for a normal response."""
     try:

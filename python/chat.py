@@ -13,7 +13,7 @@ import asyncio
 import datetime
 from OllamaLogger import OllamaLogger
 from OllamaCredentials import OllamaCredentials
-from questions import QUESTION_MARKER, question_payload
+from questions import QuestionStream
 
 # Try to import OpenAI SDK
 try:
@@ -79,9 +79,7 @@ async def stream_chat_message_ollama(messages, endpoint, model, options, timeout
         data["think"] = False
     log.debug("request: " + json.dumps(data, indent=4))
 
-    assistant_message = ""
-    response_buffer = ""
-    buffer_response = False
+    answer = QuestionStream(emit_output)
     prefix_reasoning = "> "
     flag_first_print_message_reasoning = True
     flag_thinking_started = False
@@ -119,13 +117,7 @@ async def stream_chat_message_ollama(messages, endpoint, model, options, timeout
                                     if flag_thinking_started and not flag_thinking_done:
                                         flag_thinking_done = True
                                         emit_output("\n#EndThinking\n\n")
-                                    assistant_message += content
-                                    if not response_buffer and content.lstrip().startswith("{"):
-                                        buffer_response = True
-                                    if buffer_response:
-                                        response_buffer += content
-                                    else:
-                                        emit_output(content)
+                                    answer.feed(content)
 
                                 # If <EOT> is detected, stop processing
                                 if "<EOT>" in content:
@@ -136,11 +128,7 @@ async def stream_chat_message_ollama(messages, endpoint, model, options, timeout
                                 break
                     if flag_thinking_started and not flag_thinking_done:
                         emit_output("\n#EndThinking")
-                    payload = question_payload(response_buffer) if buffer_response else None
-                    if payload is not None:
-                        emit_output(QUESTION_MARKER + json.dumps(payload, separators=(",", ":")))
-                    elif response_buffer:
-                        emit_output(response_buffer)
+                    answer.finish()
                     emit_output("<EOT>")
                 else:
                     await response.aread()
@@ -156,8 +144,8 @@ async def stream_chat_message_ollama(messages, endpoint, model, options, timeout
         log.error(f"An error occurred: {str(e)}")
 
     # Add the assistant's message to the conversation history
-    if assistant_message:
-        messages.append({"role": "assistant", "content": assistant_message.strip()})
+    if answer.text:
+        messages.append({"role": "assistant", "content": answer.text.strip()})
 
 
 async def stream_chat_message_openai(messages, endpoint, model, options, credentialname, flag_nothinking):
@@ -178,9 +166,7 @@ async def stream_chat_message_openai(messages, endpoint, model, options, credent
     else:
         log.info('Using official OpenAI endpoint')
         client = AsyncOpenAI(api_key=api_key)
-    assistant_message = ""
-    response_buffer = ""
-    buffer_response = False
+    answer = QuestionStream(emit_output)
 
     temperature = options.get('temperature', DEFAULT_TEMPERATURE)
     max_tokens = options.get('max_tokens', DEFAULT_MAX_TOKENS)
@@ -199,27 +185,17 @@ async def stream_chat_message_openai(messages, endpoint, model, options, credent
         async for chunk in stream:
             if chunk.choices and chunk.choices[0].delta and chunk.choices[0].delta.content:
                 token = chunk.choices[0].delta.content
-                assistant_message += token
-                if not response_buffer and token.lstrip().startswith("{"):
-                    buffer_response = True
-                if buffer_response:
-                    response_buffer += token
-                else:
-                    emit_output(token)
+                answer.feed(token)
 
-        payload = question_payload(response_buffer) if buffer_response else None
-        if payload is not None:
-            emit_output(QUESTION_MARKER + json.dumps(payload, separators=(",", ":")))
-        elif response_buffer:
-            emit_output(response_buffer)
+        answer.finish()
         emit_output("<EOT>")
 
     except Exception as e:
         print(f"Error: {e}", file=sys.stderr)
         log.error(f"Error in OpenAI stream: {str(e)}")
 
-    if assistant_message:
-        messages.append({"role": "assistant", "content": assistant_message.strip()})
+    if answer.text:
+        messages.append({"role": "assistant", "content": answer.text.strip()})
 
 
 async def main(provider, endpoint, model, options, systemprompt, timeout, credentialname):
