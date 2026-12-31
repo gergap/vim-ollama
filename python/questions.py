@@ -20,14 +20,16 @@ def question_payload(content):
     for question in payload["questions"]:
         if not isinstance(question, dict) or not isinstance(question.get("question"), str):
             return None
-        if not isinstance(question.get("header", ""), str):
+        if not isinstance(question.setdefault("header", "Question"), str):
+            return None
+        if not isinstance(question.get("multiple", False), bool):
             return None
         if not isinstance(question.get("options"), list) or not question["options"]:
             return None
         for option in question["options"]:
             if not isinstance(option, dict) or not isinstance(option.get("label"), str):
                 return None
-            if not isinstance(option.get("description", ""), str):
+            if not isinstance(option.setdefault("description", ""), str):
                 return None
             if "user_prompt" in option and not isinstance(option["user_prompt"], bool):
                 return None

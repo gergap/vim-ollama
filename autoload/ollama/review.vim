@@ -352,6 +352,12 @@ function! s:BeginQuestions(questions) abort
     let s:question_index = 0
     let s:question_answers = []
     let s:question_selected = []
+    call s:ShowCurrentQuestion()
+endfunction
+
+function! s:ShowCurrentQuestion() abort
+    let l:text = s:pending_questions[s:question_index].question
+    call appendbufline(s:buf, getbufinfo(s:buf)[0].linecount - 1, split(l:text, "\n"))
     call s:ShowQuestionMenu()
 endfunction
 
@@ -457,7 +463,7 @@ function! s:AdvanceQuestions() abort
     let s:question_index += 1
     let s:question_selected = []
     if s:question_index < len(s:pending_questions)
-        call s:ShowQuestionMenu()
+        call s:ShowCurrentQuestion()
         return
     endif
     call s:FinishQuestions()

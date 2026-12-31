@@ -304,6 +304,11 @@ function! ollama#edit#ShowQuestion(request_id, payload) abort
     let s:question_index = 0
     let s:question_answers = []
     let s:question_selected = []
+    call s:ShowCurrentQuestion()
+endfunction
+
+function! s:ShowCurrentQuestion() abort
+    call ollama#edit#AppendProgress(s:question_payload.questions[s:question_index].question)
     call s:ShowQuestionMenu()
 endfunction
 
@@ -429,7 +434,7 @@ function! s:AdvanceOrSubmitQuestion() abort
     let s:question_index += 1
     let s:question_selected = []
     if s:question_index < len(s:question_payload.questions)
-        call s:ShowQuestionMenu()
+        call s:ShowCurrentQuestion()
         return
     endif
     call s:SubmitQuestionAnswers()

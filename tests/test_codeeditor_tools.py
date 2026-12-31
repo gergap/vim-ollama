@@ -247,6 +247,13 @@ def test_subagent_rejects_traversal_and_symlink_paths(tmp_path):
     assert "symlinks" in symlink["message"]
 
 
+def test_chat_question_defaults_for_popup():
+    payload = question_payload('{"questions":[{"question":"Pick one","options":[{"label":"A"}]}]}')
+    question = payload["questions"][0]
+    assert question["header"] == "Question"
+    assert question["options"][0]["description"] == ""
+
+
 def test_question_payload_accepts_opencode_schema():
     payload = question_payload("""{
         "questions": [{
