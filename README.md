@@ -16,13 +16,18 @@ file and OllamaEdit can load it when a task calls for it. For example, put
 your team's review checklist in `.skills/code-review/SKILL.md` at the Git
 root, or keep personal workflows in `~/.vim/config/skills/`.
 
-Skills are enabled by default. Try the bundled Skills for configuring
+Skills and automatic Skill reviews are enabled by default. Workspace Build
+sessions can update project Skills without a separate prompt. Global updates
+require confirmation by default. To turn off automatic reviews and the
+`skill_optimize` tool, set `let g:ollama_enable_self_optimization = v:false`.
+
+Try the bundled Skills for configuring
 Vim-Ollama and diagnosing bubblewrap issues, or see `:help vim-ollama-skills`
 to write your own. See the [changelog](CHANGELOG.TXT) for all changes.
 
 > [!WARNING]
-> Giving OllamaEdit control over project
-> files and tools carries security risks, even when sandboxing is enabled.
+> Giving OllamaEdit control over project files and tools carries security
+> risks, even when sandboxing is enabled.
 > Sandboxing reduces the attack surface but does not guarantee safety. Review
 > the requested operations and resulting changes before trusting them.
 > Don't let it run unsupervised!
@@ -53,14 +58,12 @@ alternative for me. I prefer using Vim in the terminal and do not want to switch
   - Fix compiler diagnostics automatically with `:OllamaQuickFix`
   - Keep bounded, user-confirmed global Memory and user context in
     `~/.vim/config/MEMORY.md` and `~/.vim/config/USER.md`
-  - Discover and manage reusable global and project Skills with `find_skill`
-    and `skill_manage` in workspace Build mode
+  - Discover bundled, global, and project Skills with `find_skill` in either
+    mode. Manage global and project Skills with `skill_manage` in workspace Build mode
   - Propose guarded, evidence-backed Skill improvements with
     `skill_optimize`
-  - Automatically compact older OllamaEdit context before model limits are
-    reached, while preserving recent tool results and safety state
-  - Delegate bounded, read-only analysis of explicitly selected files to a
-    permission-inheriting subagent
+  - Automatically summarize older turns as estimated context usage grows
+  - Delegate read-only project analysis to a subagent with optional input files
    - Allow selected system executables, such as `/usr/bin/glab`, through the
      exact-path `g:ollama_execute_allowlist` setting while retaining sandboxing
    - Allow network access for selected sandboxed executables with the exact-
@@ -114,20 +117,19 @@ provider; `OPENCODE_WEBSEARCH_PROVIDER=exa|parallel|keenable` can select one
 explicitly (Keenable is only used when selected; `KEENABLE_API_KEY` is optional).
 Web fetching accepts HTTP(S) URLs and returns text, markdown, or HTML.
 
-OllamaEdit supports Plan and Build modes in its conversation buffer. The header
-shows the active mode; press `<Tab>` at the prompt to switch modes before
-submitting a request. Plan mode is read-only and exposes only inspection, web,
-and read-only Git tools. Build mode provides the normal editing workflow.
+The OllamaEdit prompt shows `[Plan]` or `[Build]`. Press `<Tab>` at the prompt
+to switch modes before submitting a request. Plan mode can inspect files,
+search the web, read Git history, ask questions, and update the in-memory
+TODO list. It cannot edit files or run commands. Build mode enables editing.
 Workspace Build mode can also update the optional global Memory and user
 context files after Vim confirmation. See `:help vim-ollama-memory` for limits,
 exact-match updates, and the `g:ollama_enable_memory` feature gate.
 Skills discovery is controlled separately by `g:ollama_enable_skills`; see
 `:help vim-ollama-skills` for skill locations and precedence.
 
-Optionally, it supports using the OpenAI REST API for code completion, chat
-conversations, and code edit tasks. Therefore, you need to create an OpenAI
-account and create an OpenAI API key on https://platform.openai.com/api-keys to
-be able to access the REST API.
+You can also use OpenAI-compatible endpoints for completion, chat, and editing.
+The official OpenAI service requires an [API key](https://platform.openai.com/api-keys).
+Local servers such as LM Studio do not require an OpenAI account.
 
 The plugin now also supports Mistral AI. See [Mistral Quickstart](https://docs.mistral.ai/getting-started/quickstart)
 for more information on creating an account and API keys.
@@ -145,8 +147,9 @@ for more information on creating an account and API keys.
 > migrating to the new configuration, though. I might remove this section in the future when the new venv support has
 > proven to work well.
 
-- Python 3.x
-- Python package: `httpx>=0.23.3`, `requests`, `jinja2`, `openai` (optional), `mistral` (optional)
+- Vim 8.0 or later with `InsertLeavePre` and Python 3 support (`+python3` or `+python3_dynamic`)
+- Python 3 with `httpx>=0.23.3`, `requests`, and `jinja2`
+- Optional provider packages: `openai` and `mistralai`
 
 ### Debian-based Systems
 
@@ -174,9 +177,7 @@ Example:
 ```sh
 python -m venv $HOME/vim-ollama
 source $HOME/vim-ollama/bin/activate
-pip install httpx>=0.23.3
-pip install requests
-pip install jinja2
+python -m pip install 'httpx>=0.23.3' requests jinja2
 ```
 
 Testing: You can test the Python script on the shell to verify that it is working and all requirements are found. The
@@ -303,7 +304,7 @@ plugin configuration.
 " OpenAI example configuration
 let g:ollama_openai_credentialname = 'api-keys/openai-key'
 let g:ollama_model_provider = 'openai_legacy'
-let g:ollama_model = 'gpt-3.5-turbo'
+let g:ollama_model = 'gpt-3.5-turbo-instruct'
 let g:ollama_chat_provider = 'openai'
 let g:ollama_chat_model = 'gpt-4.1-mini'
 let g:ollama_edit_provider = 'openai'
@@ -373,6 +374,9 @@ them, just continue typing or press `<C-]>` to dismiss the suggestion.
 
 You can also accept just one line using `<M-Right>` (Alt-Right) or one word using `<M-C-Right>` (Alt-Ctrl-Right) if you
 don't want to use the complete suggestion.
+
+For Ollama completions, set `let g:ollama_completion_candidates = 3` to request alternatives.
+Use `<M-Down>` and `<M-Up>` to cycle through them.
 
 To disable the default mappings, use `:Ollama config` and change `g:ollama_no_maps` and/or `g:ollama_no_tab_map`.
 

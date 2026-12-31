@@ -16,7 +16,8 @@ All notable changes to this project will be documented in this file.
 - Include bundled Skills for Vim-Ollama configuration and bubblewrap diagnostics.
 - Create and update Skills with `skill_manage` in workspace Build mode.
   `skill_optimize` can propose improvements based on repeated workflows
-  and feedback. Applying these proposals requires confirmation by default.
+  and feedback. Project Skills can be updated without a separate prompt;
+  global Skill updates require confirmation by default.
 - See `:help vim-ollama-skills` to get started.
 
 ### Editing and chat
