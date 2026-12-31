@@ -1313,6 +1313,29 @@ function! s:FinishCheck(request_id, state, job, status) abort
     call ollama#edit#SubmitMakeResult(a:request_id, l:result)
 endfunction
 
+function! s:CheckerPath(root, relative) abort
+    if type(a:relative) != v:t_string || empty(a:relative)
+                \ || a:relative =~# '^[\\/]\|^[A-Za-z]:\|\\\|[\r\n]'
+        throw 'checker path must be a project-relative file path'
+    endif
+    let l:path = a:root
+    let l:parts = []
+    for l:part in split(a:relative, '/')
+        if l:part ==# '.'
+            continue
+        endif
+        let l:path ..= '/' .. l:part
+        if l:part ==# '..' || getftype(l:path) ==# 'link'
+            throw 'checker path cannot traverse parents or symbolic links'
+        endif
+        call add(l:parts, l:part)
+    endfor
+    if empty(l:parts) || getftype(l:path) !=# 'file' || !filereadable(l:path)
+        throw 'checker path must be an existing regular file'
+    endif
+    return './' .. join(l:parts, '/')
+endfunction
+
 function! ollama#edit#RunCheck(request_id, ...) abort
     try
         let l:checker = get(g:, 'ollama_edit_checker', {})
@@ -1329,13 +1352,7 @@ function! ollama#edit#RunCheck(request_id, ...) abort
         if empty(l:relative)
             let l:relative = fnamemodify(bufname(s:bufnr), ':.')
         endif
-        if empty(l:relative) || l:relative =~# '^\.\.[\\/]\|[\\/]\.\.[\\/]\|[\\/]\.\.$' || l:relative =~# '^/' || l:relative =~# '^[A-Za-z]:[\\/]'
-            throw 'checker path must be a project-relative file path'
-        endif
-        let l:path = simplify(g:ollama_edit_cwd .. '/' .. l:relative)
-        if getftype(l:path) ==# 'link' || !filereadable(l:path) || isdirectory(l:path)
-            throw 'checker path must be an existing regular file'
-        endif
+        let l:relative = s:CheckerPath(g:ollama_edit_cwd, l:relative)
         let l:command = []
         for l:argument in l:checker.command
             call add(l:command, substitute(l:argument, '{path}', escape(l:relative, '\&'), 'g'))
@@ -2046,10 +2063,7 @@ function! ollama#edit#QuickFix() abort
         endtry
     elseif type(l:checker) == v:t_dict && type(get(l:checker, 'command', v:null)) == v:t_list
         try
-            let l:relative = fnamemodify(expand('%:p'), ':.')
-            if empty(l:relative) || l:relative =~# '^\.\.[\\/]\|[\\/]\.\.[\\/]\|[\\/]\.\.$'
-                throw 'current buffer is outside the checker workspace'
-            endif
+            let l:relative = s:CheckerPath(getcwd(), fnamemodify(expand('%:p'), ':.'))
             let l:checker_command = []
             for l:argument in l:checker.command
                 call add(l:checker_command, substitute(l:argument, '{path}', escape(l:relative, '\&'), 'g'))
