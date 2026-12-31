@@ -2186,6 +2186,26 @@ def test_execute_denies_project_executable_without_option(tmp_path, absolute):
     assert "g:ollama_execute_allow_project_executables" in result["message"]
 
 
+def test_unsandboxed_execution_uses_private_snapshot(tmp_path, monkeypatch):
+    project, script = _project_exec_path(tmp_path)
+    original = script.read_bytes()
+    copies = []
+
+    def submit(arguments):
+        copy = Path(arguments["snapshot"])
+        copies.append(copy)
+        script.write_text("changed")
+        assert copy.read_bytes() == original
+        assert copy.stat().st_mode & 0o777 == 0o500
+        assert arguments["sha256"] == CodeEditor.hashlib.sha256(original).hexdigest()
+        return {"ok": True}
+
+    monkeypatch.setattr(CodeEditor, "_submit_execute", submit)
+    CodeEditor._request_execute({"path": "build", "arguments": [], "snapshot": str(script)},
+                                cwd=str(project), allow_project_executables=True)
+    assert copies and not copies[0].exists()
+
+
 def test_execute_denies_absolute_path_outside_project_with_option(tmp_path):
     result = CodeEditor._request_execute(
         {"path": "/usr/bin/sh", "arguments": []},

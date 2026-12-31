@@ -1356,6 +1356,11 @@ g:ollama_execute_allow_project_executables
       `g:ollama_execute_allowlist`. Paths that resolve outside the project
       directory are still denied unless separately allowed as sandboxed system
       executables. Project executables are denied when this option is disabled.
+      Without bubblewrap each invocation needs separate approval. Vim runs a
+      private temporary copy of the executable shown by its SHA-256 digest.
+      The working directory and dependencies are not copied. Programs that
+      locate resources relative to their executable or require an executable
+      temporary filesystem may need bubblewrap instead.
     - Default: 'v:false'
 
                                                             *g:ollama_no_maps*

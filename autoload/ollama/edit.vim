@@ -1381,31 +1381,6 @@ function! ollama#edit#RunCheck(request_id, ...) abort
     endtry
 endfunction
 
-function! s:ExecuteDecisionFile() abort
-    return g:ollama_edit_cwd .. '/.ollama-execute.json'
-endfunction
-
-function! s:LoadExecuteDecisions() abort
-    let l:file = s:ExecuteDecisionFile()
-    if !filereadable(l:file) || getftype(l:file) ==# 'link'
-        return {}
-    endif
-    try
-        let l:decisions = json_decode(join(readfile(l:file), "\n"))
-        return type(l:decisions) == v:t_dict ? l:decisions : {}
-    catch
-        return {}
-    endtry
-endfunction
-
-function! s:SaveExecuteDecisions(decisions) abort
-    let l:file = s:ExecuteDecisionFile()
-    if getftype(l:file) ==# 'link'
-        throw 'execute decision file must not be a symbolic link'
-    endif
-    call writefile([json_encode(a:decisions)], l:file, 's')
-endfunction
-
 function! s:BubblewrapDiagnostic(output) abort
     for l:line in split(a:output, "\n")
         if l:line =~? '^\s*\%(bwrap\|bubblewrap\)\s*:'
@@ -1535,6 +1510,7 @@ function! ollama#edit#RunExecute(request_id, arguments) abort
                     \ && executable(l:path)
         let l:execute_cwd = simplify(g:ollama_edit_cwd .. '/' .. l:execute_cwd)
         if getftype(l:execute_cwd) ==# 'link' || !isdirectory(l:execute_cwd)
+                    \ || stridx(resolve(l:execute_cwd) .. '/', l:canonical_project .. '/') != 0
             throw 'execute cwd must be an existing project directory'
         endif
         if l:is_project_path && !l:is_project_executable
@@ -1599,25 +1575,20 @@ function! ollama#edit#RunExecute(request_id, arguments) abort
         let l:sandboxed = get(g:, 'ollama_bwrap_enabled', v:false)
         let l:decision = 'allowed'
         if !l:sandboxed
-            let l:key = fnamemodify(l:path, ':.')
-            let l:decisions = s:LoadExecuteDecisions()
-            if get(l:decisions, l:key, '') !=# 'always'
-                call ollama#edit#AppendProgress('Waiting for execution confirmation')
-                let l:choice = confirm('Execute ' .. l:key .. '?', "Allow &Once\nAllow &Always\n&Cancel", 3)
-                if l:choice == 3 || l:choice == 0
-                    call ollama#edit#SubmitMakeResult(a:request_id, {'ok': v:false, 'message': 'execution cancelled by user', 'cancelled': v:true, 'decision': 'canceled', 'output': []})
-                    return
-                endif
-                if l:choice == 1
-                    let l:decision = 'allowed_once'
-                elseif l:choice == 2
-                    let l:decision = 'allowed_always'
-                    let l:decisions[l:key] = 'always'
-                    call s:SaveExecuteDecisions(l:decisions)
-                endif
-            else
-                let l:decision = 'allowed_always'
+            if !l:is_project_executable || !has_key(a:arguments, 'snapshot')
+                throw 'unsandboxed execution requires a private project executable snapshot'
             endif
+            call ollama#edit#AppendProgress('Waiting for execution confirmation')
+            let l:prompt = "Run a copy without sandboxing?\n"
+                        \ .. json_encode([l:path] + a:arguments.arguments)
+                        \ .. "\nDirectory: " .. json_encode(l:execute_cwd)
+                        \ .. "\nSHA-256: " .. a:arguments.sha256
+            if confirm(l:prompt, "Allow &Once\n&Cancel", 2) != 1
+                call ollama#edit#SubmitMakeResult(a:request_id, {'ok': v:false, 'message': 'execution cancelled by user', 'cancelled': v:true, 'decision': 'canceled', 'output': []})
+                return
+            endif
+            let l:path = a:arguments.snapshot
+            let l:decision = 'allowed_once'
         else
             let l:decision = 'sandboxed'
         endif

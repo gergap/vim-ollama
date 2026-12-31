@@ -1863,10 +1863,33 @@ def _request_execute(arguments, cwd=None, allow_system_tools=False, execute_allo
             }
         path = resolved
         local_path = resolved
-    arguments = dict(arguments)
-    arguments["path"] = local_path
-    arguments["timeout"] = timeout
-    arguments["kill_timeout"] = kill_timeout
+    # Forward only validated fields. Snapshot metadata must never come from the model.
+    arguments = {"path": local_path, "arguments": requested_arguments,
+                 "cwd": execute_cwd or ".", "timeout": timeout, "kill_timeout": kill_timeout}
+    if allow_system_tools:  # Vim will launch through bubblewrap.
+        return _submit_execute(arguments)
+
+    # Keep a private copy alive through Vim's confirmation and job exit.
+    with tempfile.TemporaryDirectory(prefix="vim-ollama-exec-") as directory:
+        snapshot = os.path.join(directory, os.path.basename(local_path))
+        digest = hashlib.sha256()
+        with open(local_path, "rb", opener=lambda p, flags: os.open(
+                p, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))) as source:
+            info = os.fstat(source.fileno())
+            if not stat.S_ISREG(info.st_mode) or not info.st_mode & 0o111:
+                raise ValueError("project executable changed during validation")
+            with open(snapshot, "xb") as target:
+                for block in iter(lambda: source.read(1024 * 1024), b""):
+                    _check_cancelled()
+                    digest.update(block)
+                    target.write(block)
+        os.chmod(snapshot, 0o500)
+        arguments["snapshot"] = snapshot
+        arguments["sha256"] = digest.hexdigest()
+        return _submit_execute(arguments)
+
+
+def _submit_execute(arguments):
     request_id = str(uuid.uuid4())
     with g_make_condition:
         g_make_results[request_id] = None
