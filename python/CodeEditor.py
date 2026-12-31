@@ -853,7 +853,7 @@ def cancel_edit():
 
 def CreateLogger():
     global log
-    log = OllamaLogger("/tmp/logs", "edit.log")
+    log = OllamaLogger(log_filename="edit.log")
     log.setLevel(0)
 
 
@@ -3590,7 +3590,7 @@ def _run_edit(request, code, filetype, settings):
         _progress(f"Waiting for model response ({call_number + 1}/{max_operations})")
         _maybe_compact_messages(messages, settings, tools)
         if log is not None:
-            log.debug("Complete edit prompt:\n" + json.dumps({"messages": messages, "tools": tools}, indent=2))
+            log.debug(f"Edit request: {len(messages)} messages, {len(tools)} tools")
         message = _ollama_request(messages, settings, tools) if provider == "ollama" else _openai_request(messages, settings, tools)
         context = _context_usage_details(message, settings)
         if context:
@@ -3699,7 +3699,7 @@ def _run_edit(request, code, filetype, settings):
                     name = virtual_tool
                     arguments = {"arguments": ""} if virtual_tool in MAKE_TOOL_NAMES else {}
             if log is not None:
-                log.debug(f"Tool call: {name} {json.dumps(arguments)}")
+                log.debug(f"Tool call: {name}")
             display_arguments = dict(arguments) if isinstance(arguments, dict) else arguments
             if isinstance(original_arguments, dict) and isinstance(original_arguments.get("content"), str):
                 display_arguments = dict(display_arguments)

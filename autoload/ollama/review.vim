@@ -11,7 +11,7 @@ let s:question_answers = []
 let s:question_selected = []
 
 if !exists('g:ollama_review_logfile')
-    let g:ollama_review_logfile = tempname() .. '-ollama-review.log'
+    let g:ollama_review_logfile = ''
 endif
 
 func! ollama#review#KillChatBot()
@@ -68,7 +68,6 @@ function! s:StartChat(lines) abort
 
     " Function handling a line of text that has been typed.
     func! TextEntered(text)
-        call ollama#logger#Debug("TextEntered: " .. a:text)
         if a:text == ''
             " don't send empty messages
             return
@@ -81,7 +80,6 @@ function! s:StartChat(lines) abort
 
     " Function handling output from the shell without changing the active view.
     func! GotOutput(channel, msg)
-        call ollama#logger#Debug("GotOutput: " .. a:msg)
 
         if !bufexists(s:buf) || !bufloaded(s:buf)
             return
@@ -280,7 +278,6 @@ function! s:StartChat(lines) abort
         if a:lines isnot v:null
             call append(line("$") - 1, a:lines)
             let l:prompt = join(a:lines, "\n")
-            call ollama#logger#Debug("Sending prompt '" .. l:prompt .. "'...")
             call ch_sendraw(s:job, l:prompt .. "\n")
         endif
         return
@@ -305,7 +302,7 @@ function! s:StartChat(lines) abort
     let s:buf = l:buf
     let b:coc_enabled = 0 " disable CoC in chat buffer
     " Create a channel log so we can see what happens.
-    if g:ollama_debug >= 4
+    if g:ollama_debug >= 4 && ollama#logger#CreateFile(g:ollama_review_logfile)
         call ch_logfile(g:ollama_review_logfile, 'w')
     endif
 
@@ -482,7 +479,6 @@ function! s:FinishQuestions() abort
     if empty(l:answer)
         return
     endif
-    call ollama#logger#Debug('Sending question answer: ' .. l:answer)
     " chat.py treats each unframed line as a separate user turn.
     call ch_sendraw(s:job, '"""' .. "\n" .. l:answer .. "\n" .. '"""' .. "\n")
     let s:response_line = -1
@@ -578,7 +574,6 @@ function! s:StartChatWithContext(prompt, start_line, end_line) abort
     let prompt_lines = ['"""', a:prompt, "```"  ..  ft] + lines + ["```", '"""']
 
     " Debug output for prompt
-    call ollama#logger#Debug("Prompt:\n"  ..  join(prompt_lines, "\n"))
 
     " Start chat (ensure this function is defined elsewhere)
     call s:StartChat(prompt_lines)

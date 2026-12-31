@@ -91,7 +91,6 @@ endfunction
 
 " handle output on stdout
 function! s:HandleCompletion(job, data)
-    call ollama#logger#Debug("Received completion: " .. json_encode(a:data))
     if !empty(a:data)
         let l:payload = {}
         try
@@ -236,8 +235,7 @@ function! ollama#GetSuggestion(timer)
         \ }
 
     if (s:prompt == l:prompt)
-        call ollama#logger#Debug("Ignoring search for '" .. l:prompt .. "'."
-              \ .. " Already running.")
+        call ollama#logger#Debug("Ignoring duplicate completion request")
         return
     endif
     " save current search
@@ -253,7 +251,7 @@ function! ollama#GetSuggestion(timer)
         call s:KillJob()
     endif
 
-    call ollama#logger#Debug("Starting job for '" .. l:prompt .. "'...")
+    call ollama#logger#Debug("Starting completion job")
     " create job object and hold reference to avoid closing channels
     let s:job = job_start(l:command, l:job_options)
     let channel = job_getchannel(s:job)
@@ -262,7 +260,6 @@ function! ollama#GetSuggestion(timer)
 endfunction
 
 function! ollama#UpdatePreview(suggestion)
-    call ollama#logger#Debug("UpdatePreview: suggestion='" .. json_encode(a:suggestion) .. "'")
     if !empty(a:suggestion)
         let s:suggestion = a:suggestion
         let text = split(s:suggestion, "\r\n\\=\\|\n", 1)
@@ -424,15 +421,12 @@ function! ollama#InsertNextLine()
         return
     endif
 
-    call ollama#logger#Debug("current suggestion=" .. json_encode(s:suggestion))
 
     " matchstr({expr}, {pat} [, {start} [, {count}]]): returns matched string
     " substitute({string}, {pat}, {sub}, {flags}): return new string or '' on error
     let l:text = matchstr(s:suggestion, "\n*\\%([^\n]\\+\\)") " get line until \n
     let l:firstline = substitute(l:text, "\n*$", '', '') " remove trailing newline
     let s:suggestion = strpart(s:suggestion, strlen(l:text) + 1) " remove line from suggestion
-    call ollama#logger#Debug("firstline=" .. json_encode(l:firstline))
-    call ollama#logger#Debug("new suggestion=" .. json_encode(s:suggestion))
 
     " check if remaining suggestion contains more non-white space characters
     if (matchstr(s:suggestion, '\S') == "")
@@ -457,15 +451,12 @@ function! ollama#InsertNextWord()
         return
     endif
 
-    call ollama#logger#Debug("current suggestion=" .. json_encode(s:suggestion))
 
     " matchstr({expr}, {pat} [, {start} [, {count}]]): returns matched string
     " substitute({string}, {pat}, {sub}, {flags}): return new string or '' on error
     let l:text = matchstr(s:suggestion, '\%(\S\+\s*\)') " get first word with trailing spaces
     let l:firstword = substitute(l:text, "\n*$", '', '') " remove trailing newlines
     let s:suggestion = strpart(s:suggestion, strlen(l:text)) " remove word from suggestion
-    call ollama#logger#Debug("firstword=" .. json_encode(l:firstword))
-    call ollama#logger#Debug("new suggestion=" .. json_encode(s:suggestion))
 
     let s:ignore_schedule = 1
     call ollama#InsertStringWithNewlines(l:firstword, 0)

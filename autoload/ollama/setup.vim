@@ -323,9 +323,9 @@ function! s:FinalizeSetupTask()
                 \ "\" debug settings",
                 \ "\"let g:ollama_debug = 4",
                 \ "\" general log file location",
-                \ "\"let g:ollama_logfile = '/tmp/logs/vim-ollama.log'",
+                \ "\"let g:ollama_logfile = tempname() .. '-ollama.log'",
                 \ "\" ollama chat conversation log",
-                \ "\"let g:ollama_review_logfile = '/tmp/logs/vim-ollama-review.log'",
+                \ "\"let g:ollama_review_logfile = tempname() .. '-ollama-review.log'",
                 \ "",
                 \ "\" vim: filetype=vim.ollama" ]
     call writefile(l:config, l:config_file)

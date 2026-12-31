@@ -28,11 +28,16 @@ function! ollama#logger#PythonLogLevel(level) abort
   endif
 endfunction
 
-function! ollama#logger#CreateFile() abort
+function! ollama#logger#CreateFile(...) abort
+  let l:path = a:0 ? a:1 : g:ollama_logfile
   try
-    "echom 'created log file ' .. g:ollama_logfile
-    call writefile([], g:ollama_logfile)
+    if empty(l:path) || index(['', 'file'], getftype(l:path)) < 0
+      return 0
+    endif
+    call writefile([], l:path)
+    return !has('unix') || setfperm(l:path, 'rw-------')
   catch
+    return 0
   endtry
 endfunction
 
@@ -128,7 +133,8 @@ function! ollama#logger#Raw(level, messages) abort
 
   try
     " write to file
-    if filewritable(g:ollama_logfile)
+    if getftype(g:ollama_logfile) ==# 'file' && filewritable(g:ollama_logfile)
+          \ && (!has('unix') || getfperm(g:ollama_logfile) ==# 'rw-------')
       call writefile(l:lines, g:ollama_logfile, 'a')
       return
     endif

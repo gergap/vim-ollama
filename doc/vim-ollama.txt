@@ -1434,8 +1434,7 @@ g:ollama_debug
                                                             *g:ollama_logfile*
 g:ollama_logfile
     - Description: Configure the path of the log file.
-      Note that the log file path of the python code is currently hardcoded to
-      '/tmp/logs'.
+      On Unix the log file must be private (mode 0600).
     - Default: A random file in your temp directory will be created using
       tempname(). This can result in a path like '/tmp/vBu3NCc/5-ollama.log'
     - Example:
@@ -1444,18 +1443,18 @@ g:ollama_logfile
 <
                                                      *g:ollama_review_logfile*
 g:ollama_review_logfile
-    - Description: Configure the path for logging chat conversations.
-      This only will be logged on _Debug_ level (4).
-    - Default: A random file in your temp directory will be created using
-      tempname(). This can result in a path like '/tmp/vBu3NCc/5-ollama-review.log'
+    - Description: Opt into raw Vim channel logging at debug level 4.
+      The log can contain conversations, code, and other channel traffic.
+    - Default: '' (disabled)
     - Example:
 >
-        let g:ollama_review_logfile = '/path/to/vim-ollama-review.log'
+        let g:ollama_review_logfile = tempname() .. '-ollama-review.log'
+<
 
 By default, the Python scripts used underneath use separate log files. The
 variable `g:ollama_debug` is passed to the Python calls to enable also the
 logging mechanism of the according script. However, the default log path
-is `/tmp/logs`, and the log filenames are `complete.log` for tab completions
+is `~/.cache/vim-ollama/logs` (private on Unix), with `complete.log` for tab completions
 and `chat.log` for chat conversations.
 
 ==============================================================================

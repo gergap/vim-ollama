@@ -95,7 +95,7 @@ let g:ollama_bwrap_readonly_paths = [expand('~/.config/glab-cli')]
 " Debug settings
 """""""""""""""""""""""""""""""""""""""""
 " Without an explicit logfile, Vim creates a random log in the temp directory.
-" Python logs are written to /tmp/logs/complete.log and /tmp/logs/chat.log.
+" Python logs are written to ~/.cache/vim-ollama/logs/.
 " Set 0=off, 1=errors, 2=warnings, 3=info, or 4=debug.
 let g:ollama_debug = 0
 " Show complete LLM requests in folded diagnostics when troubleshooting.

@@ -77,7 +77,7 @@ async def stream_chat_message_ollama(messages, endpoint, model, options, timeout
     if flag_nothinking:
         # Ask thinking models (e.g. DeepSeek-R1) to skip the thinking step
         data["think"] = False
-    log.debug("request: " + json.dumps(data, indent=4))
+    log.debug(f"Chat request: {len(messages)} messages")
 
     answer = QuestionStream(emit_output)
     prefix_reasoning = "> "
@@ -286,7 +286,7 @@ if __name__ == "__main__":
     parser.add_argument("-n", "--nothinking", action="store_true", help="Disable thinking output (if provided by the model).")
     parser.add_argument("-l", "--log-level", type=int, default=OllamaLogger.ERROR, help="Log level.")
     parser.add_argument("-f", "--log-filename", type=str, default="chat.log", help="Log filename.")
-    parser.add_argument("-d", "--log-dir", type=str, default="/tmp/logs", help="Log file directory.")
+    parser.add_argument("-d", "--log-dir", type=str, help="Private log file directory.")
     parser.add_argument('-k', '--keyname', default=None,
                         help="Credential name to lookup API key and password store")
     args = parser.parse_args()

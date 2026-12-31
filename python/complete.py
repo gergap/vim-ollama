@@ -93,7 +93,6 @@ def fill_in_the_middle(config, prompt):
     creates a model specific fill-in-the-middle-prompt.
     """
     parts = prompt.split('<FILL_IN_HERE>')
-    log.debug(parts)
 
     if len(parts) != 2:
         log.error("Prompt does not contain '<FILL_IN_HERE>'.")
@@ -103,7 +102,6 @@ def fill_in_the_middle(config, prompt):
         newprompt = config["pre"] + parts[1] + config["suffix"] + parts[0] + config["middle"]
     else:
         newprompt = config["pre"] + parts[0] + config["suffix"] + parts[1] + config["middle"]
-    log.debug(newprompt)
 
     return newprompt
 
@@ -147,7 +145,6 @@ def generate_code_completion(config, prompt, baseurl, model, options, credential
         # Use Ollama code completion API using built-in templates.
         # Code completion should be done between prompt and suffix argument
         parts = prompt.split('<FILL_IN_HERE>')
-        log.debug(parts)
 
         if len(parts) != 2:
             log.error("Prompt does not contain '<FILL_IN_HERE>'.")
@@ -179,16 +176,13 @@ def generate_code_completion(config, prompt, baseurl, model, options, credential
             data['options']['seed'] = data['options'].get('seed', 0) + candidate
         if configured_stops and 'stop' not in data['options']:
             data['options']['stop'] = configured_stops
-        log.debug('request: ' + json.dumps(data, indent=4))
 
         response = requests.post(endpoint, headers=headers, json=data)
         if response.status_code != 200:
             raise Exception(f"Error: {response.status_code} - {response.text}")
 
         json_response = response.json()
-        log.debug('response: ' + json.dumps(json_response, indent=4))
         completion = json_response.get('response', '')
-        log.info('completion:' + completion)
 
         eot = config.get('eot', '<EOT>') if config else '<EOT>'
         index = completion.find(eot)
@@ -246,8 +240,6 @@ def generate_code_completion_mistral(prompt, baseurl, model, options, credential
     log.debug('model: ' + str(model))
     log.debug('temperature: ' + str(temperature))
     log.debug('max_tokens: ' + str(max_tokens))
-    log.debug('prompt: ' + str(prompt))
-    log.debug('suffix: ' + str(suffix))
     log.debug('stops: ' + str(stops))
 
     try:
@@ -261,7 +253,6 @@ def generate_code_completion_mistral(prompt, baseurl, model, options, credential
             stop=stops
         )
         response = response.choices[0].message.content
-        log.debug('response: ' + response)
     except Exception as e:
         # Print only the root cause message, not the full traceback
         print(f"Error: {e}", file=sys.stderr)
@@ -320,7 +311,6 @@ BEFORE:
 AFTER:
 {after}
 """
-    log.debug('full_prompt: ' + full_prompt)
 
     stop_marker = extract_stop_marker(after)
     stops = [stop_marker] if stop_marker else []
@@ -341,7 +331,6 @@ AFTER:
             stop=stops
         )
         response = response.choices[0].message.content.strip()
-        log.debug('response: ' + response)
     except Exception as e:
         # Print only the root cause message, not the full traceback
         print(f"Error: {e}", file=sys.stderr)
@@ -385,7 +374,6 @@ def generate_code_completion_openai_legacy(prompt, baseurl, model, options, cred
         'eot': '<|endoftext|>'
     }
     full_prompt = fill_in_the_middle(config, prompt)
-    log.debug('full_prompt: ' + full_prompt)
 
     temperature = options.get('temperature', 0)
     max_tokens = options.get('max_tokens', 300)
@@ -400,7 +388,6 @@ def generate_code_completion_openai_legacy(prompt, baseurl, model, options, cred
         max_tokens=max_tokens
     )
     response = response.choices[0].text
-    log.debug('response: ' + response)
 
     return response.rstrip()
 
@@ -419,7 +406,7 @@ if __name__ == "__main__":
                             help="Specify log level")
         parser.add_argument('-f', '--log-filename', type=str, default="complete.log",
                             help="Specify log filename")
-        parser.add_argument('-d', '--log-dir', type=str, default="/tmp/logs",
+        parser.add_argument('-d', '--log-dir', type=str,
                             help="Specify log file directory")
         parser.add_argument('-T', action='store_false', default=True,
                             help="Use Ollama code generation suffix (experimental)")
