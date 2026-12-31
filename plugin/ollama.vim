@@ -99,7 +99,8 @@ if !exists('g:ollama_model_options')
                 \ 'temperature': 0,
                 \ 'top_p': 0.95,
                 \ 'num_predict': 128,
-                \ 'max_tokens': 500
+                \ 'num_ctx': 8192,
+                \ 'keep_alive': 300
                 \ }
 endif
 if !exists('g:ollama_completion_candidates')
@@ -165,12 +166,85 @@ endif
 if !exists('g:ollama_show_llm_request')
     let g:ollama_show_llm_request = v:false
 endif
+if !exists('g:ollama_edit_show_thinking')
+    let g:ollama_edit_show_thinking = v:false
+endif
+if !exists('g:ollama_edit_reasoning_effort')
+    let g:ollama_edit_reasoning_effort = ''
+endif
 if !exists('g:ollama_edit_max_operations')
     let g:ollama_edit_max_operations = 64
+endif
+if !exists('g:ollama_edit_prompt_history_limit')
+    let g:ollama_edit_prompt_history_limit = 50
 endif
 if !exists('g:ollama_edit_mode')
     let g:ollama_edit_mode = 'build'
 endif
+if !exists('g:ollama_enable_memory')
+    let g:ollama_enable_memory = v:true
+endif
+if !exists('g:ollama_enable_skills')
+    let g:ollama_enable_skills = v:true
+endif
+if !exists('g:ollama_enable_self_optimization')
+    let g:ollama_enable_self_optimization = v:true
+endif
+if !exists('g:ollama_self_optimization_review_interval')
+    let g:ollama_self_optimization_review_interval = 15
+endif
+if !exists('g:ollama_self_optimization_autoconfirm')
+    let g:ollama_self_optimization_autoconfirm = v:false
+endif
+if !exists('g:ollama_enable_autocompact')
+    let g:ollama_enable_autocompact = v:true
+endif
+if !exists('g:ollama_enable_subagents')
+    let g:ollama_enable_subagents = v:true
+endif
+if !exists('g:ollama_autocompact_threshold')
+    let g:ollama_autocompact_threshold = 0.8
+endif
+if !exists('g:ollama_autocompact_summary_max_chars')
+    let g:ollama_autocompact_summary_max_chars = 4000
+endif
+if !exists('g:ollama_autocompact_context_limit')
+    let g:ollama_autocompact_context_limit = 32768
+endif
+if !exists('g:ollama_context_status')
+    let g:ollama_context_status = ''
+endif
+if !exists('g:ollama_context_used_tokens')
+    let g:ollama_context_used_tokens = -1
+endif
+if !exists('g:ollama_context_limit_tokens')
+    let g:ollama_context_limit_tokens = -1
+endif
+if !exists('g:ollama_context_percentage')
+    let g:ollama_context_percentage = -1
+endif
+if !exists('g:ollama_task_topic')
+    let g:ollama_task_topic = ''
+endif
+
+function! s:RegisterAirlineContext() abort
+    if !exists('*airline#parts#define_function')
+        return
+    endif
+    call airline#parts#define_function('ollama_context', 'ollama#edit#ContextStatus')
+    call airline#parts#define_function('ollama_context_budget', 'ollama#edit#ContextBudgetStatus')
+    call airline#parts#define_function('ollama_context_progress', 'ollama#edit#ContextProgressStatus')
+    call airline#parts#define_function('ollama_task_topic', 'ollama#edit#TaskTopicStatus')
+    if exists('*airline#update_statusline')
+        call airline#update_statusline()
+    endif
+endfunction
+
+call s:RegisterAirlineContext()
+augroup OllamaAirlineContext
+    autocmd!
+    autocmd VimEnter * call <SID>RegisterAirlineContext()
+augroup END
 
 if !exists('g:ollama_extract_max_size')
     let g:ollama_extract_max_size = 100 * 1024 * 1024
@@ -179,6 +253,21 @@ if !exists('g:ollama_quickfix_checkers')
     let g:ollama_quickfix_checkers = {
                 \ 'python': {'command': ['ruff', 'check', '{path}'], 'errorformat': '%f:%l:%c: %m'},
                 \ }
+endif
+if !exists('g:ollama_cargo_errorformat')
+    let g:ollama_cargo_errorformat = join([
+                \ '%-G',
+                \ '%-Gerror: aborting %.%#',
+                \ '%-Gerror: could not compile %.%#',
+                \ '%Eerror[E%n]: %m',
+                \ '%Eerror: %m',
+                \ '%Wwarning[E%n]: %m',
+                \ '%Wwarning: %m',
+                \ '%Inote: %m',
+                \ '%C\ %#-->\ %f:%l:%c%.%#',
+                \ '%C\ %#-->\ %f:%l%.%#',
+                \ '%-G%.%#',
+                \ ], ',')
 endif
 if !exists('g:ollama_stop_on_error')
     let g:ollama_stop_on_error = v:false
@@ -192,11 +281,23 @@ endif
 if !exists('g:ollama_bwrap_network')
     let g:ollama_bwrap_network = v:false
 endif
+if !exists('g:ollama_bwrap_network_allowlist')
+    let g:ollama_bwrap_network_allowlist = []
+endif
+if !exists('g:ollama_bwrap_readonly_paths')
+    let g:ollama_bwrap_readonly_paths = []
+endif
 if !exists('g:ollama_bwrap_confirm')
     let g:ollama_bwrap_confirm = v:true
 endif
 if !exists('g:ollama_bwrap_execute_allow_project_write')
     let g:ollama_bwrap_execute_allow_project_write = v:false
+endif
+if !exists('g:ollama_execute_allowlist')
+    let g:ollama_execute_allowlist = []
+endif
+if !exists('g:ollama_execute_allow_project_executables')
+    let g:ollama_execute_allow_project_executables = v:false
 endif
 if !exists('g:ollama_split_vertically')
     let g:ollama_split_vertically = 1

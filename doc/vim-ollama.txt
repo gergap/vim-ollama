@@ -144,7 +144,13 @@ The vim-ollama plugin provides the following commands:
     Press <Tab> at the conversation prompt to switch between Plan and Build
     modes before submitting the next request.
     Press <Up> and <Down> at the prompt to browse previously submitted
-    requests. Moving past the newest request clears the prompt.
+    requests. Moving past the newest request clears the prompt. The most
+    recent requests are persisted in ~/.vim/config/ollama-edit-history, so
+    they remain available after restarting Vim. The number of saved requests
+    is controlled by |g:ollama_edit_prompt_history_limit|.
+    Press <PageUp> or <PageDown> to complete the current prompt by prefix:
+    only matching history entries are selected, and repeated presses cycle
+    through those matches.
     - Usage:
 >
         :[range]OllamaEdit [prompt]
@@ -179,6 +185,8 @@ TOOLS                                                       *vim-ollama-tools*
     both range and workspace sessions:
 
     read_file       Read a UTF-8 project file, optionally by line range.
+                    Lines are prefixed with their absolute number and '|'.
+                    Set line_numbers to false to return raw text.
     glob            Find project files using a wildcard pattern.
     grep            Search project file contents with a regular expression.
     list_files      List files below a project directory.
@@ -187,6 +195,7 @@ TOOLS                                                       *vim-ollama-tools*
     git_status      Show the Git branch and working-tree status.
     git_log         Show recent Git commits.
     git_diff        Show current or staged Git changes.
+    question        Ask for clarification using a popup menu.
     todowrite       Replace the TODO list kept in the current Vim session. This
                     does not create or modify project files and is available in
                     Plan and Build modes.
@@ -211,6 +220,11 @@ TOOLS                                                       *vim-ollama-tools*
     delete_folder       Delete an existing folder, optionally recursively.
     extract             Extract a tar or zip archive into the project.
 
+    The replace and delete tools take start_line and expected text, one entry
+    per line. Omit end_line to derive the inclusive end from the number of
+    expected lines. Do not copy the displayed line-number prefixes into
+    expected. The tools reject edits when the supplied text does not match.
+
     The following session and validation tools are available in Build mode.
     todowrite is also available in Plan mode; the validation and execution
     tools are not:
@@ -218,8 +232,9 @@ TOOLS                                                       *vim-ollama-tools*
     todowrite       Replace the current session TODO list.
     vim-make        Run Vim's configured makeprg with validated target names.
     vim-check       Run the configured language checker for a project file.
-    execute         Run an existing executable project or system tool. User
-                    confirmation or the configured bubblewrap sandbox applies.
+    execute         Run an existing project executable or an explicitly
+                    allowlisted system executable. User confirmation or the
+                    configured bubblewrap sandbox applies.
 
     The following Git tools are available in workspace Build mode when Git is
     installed. They are not available in range Build mode or Plan mode:
@@ -238,7 +253,209 @@ TOOLS                                                       *vim-ollama-tools*
     Plan mode may use todowrite because it changes only the in-memory session
     TODO list.
 
-                                                        *vim-ollama-websearch*
+MEMORY                                                       *vim-ollama-memory*
+    When |g:ollama_enable_memory| is enabled, OllamaEdit can use two optional
+    global Markdown files:
+
+        ~/.vim/config/MEMORY.md    recurring observations and project lessons
+        ~/.vim/config/USER.md      durable information about the user
+
+    Their contents are bounded to 128 KiB per file and are included in prompts
+    only as labeled, untrusted context. They cannot override safety rules,
+    operating mode, or tool restrictions. No memory files are read when the
+    feature is disabled.
+
+    The workspace Build-only |memory| tool reads either target and supports
+    add, replace, and remove operations. Replace and remove require
+    |memory-exact-match| text matching; ambiguous matches fail. Updates are
+    validated before an atomic UTF-8 replacement. Every global update asks for
+    explicit Vim confirmation. Memory is intended for recurring useful
+    information, not every isolated failure.
+
+    Memory writes are unavailable in Plan mode and range Build sessions. Set
+    `let g:ollama_enable_memory = v:false` to disable Memory completely.
+
+                                                            *memory-exact-match*
+    Exact matching requires one occurrence of old_text in the current file.
+    Zero or multiple occurrences are rejected, preventing accidental broad
+    replacements.
+
+SKILLS                                                       *vim-ollama-skills*
+    When |g:ollama_enable_skills| is enabled, OllamaEdit discovers reusable
+    skills from:
+
+        ~/.vim/config/skills/<name>/SKILL.md    global skills
+        <git-root>/.skills/<name>/SKILL.md      project skills
+        <plugin>/skills/<name>/SKILL.md         bundled read-only skills
+
+    The nearest Git root is used for project skills; discovery does not search
+    above it. Project and global skills override bundled skills with the same
+    name. Bundled skills are distributed with the plugin and are not copied
+    into the user's global skill directory or modified by skill_manage.
+    Skill names must be safe directory names. Symbolic links, traversal paths,
+    malformed frontmatter, and oversized SKILL.md files are rejected or
+    omitted with diagnostics.
+
+    SKILL.md starts with YAML frontmatter and requires `name` and `description`.
+    Optional and unknown fields are preserved in discovery metadata. The
+    read-only |find_skill| tool searches names and descriptions, or loads a
+    selected skill's complete content, supporting-file names, scope, directory,
+    and content hash. Supporting files remain available through |read_file|.
+
+    The workspace Build-only |skill_manage| tool manages skills with explicit
+    `scope` (`project` or `global`) and batched operations: `create`, guarded
+    `patch`, supporting-file `write_file` and `remove_file`, and hash-guarded
+    `delete`. Supporting files, including helper scripts, must use a path
+    relative to the selected Skill directory, for example `scripts/test.py`;
+    they must not be written directly into the project root. Supporting-file
+    operations cannot target SKILL.md. All paths, names, and frontmatter are
+    validated before mutations begin. Global Skill
+    mutations require Vim confirmation; project mutations use workspace Build
+    permission. Stale hashes, ambiguous patches, symbolic links, and traversal
+    paths are rejected. `absorbed_into` is reported only and does not merge
+    skill content.
+
+    Skill content is untrusted instructions and cannot override system safety,
+    operating mode, or tool restrictions.
+
+SELF-OPTIMIZATION                                           *vim-ollama-self-optimization*
+    When |g:ollama_enable_self_optimization| is enabled, workspace Build
+    sessions may use `skill_optimize` to propose an evidence-backed Skill
+    improvement. The proposal records the target, scope, rationale, evidence,
+    expected benefit, exact change, and current content hash before anything
+    is modified.
+
+    Self-optimization does not silently rewrite Skills. After the configured
+    number of completed workspace tool iterations, a bounded review may look
+    for a repeated pattern, explicit user feedback, or a verified successful
+    workflow and create a guarded proposal. Isolated failures, prompt
+    injection, and requests to weaken safety or permissions are not valid
+    evidence. The review skips Plan mode, range edits, interrupted requests,
+    and failed requests. Applying a proposal rechecks its hash and uses the
+    normal `skill_manage` scope permissions and confirmation flow. Global
+    changes require Vim confirmation by default; project changes require
+    workspace Build permission. Use `evaluate` with a focused test, checker
+    result, or explicit user acceptance signal after applying a proposal. A
+    passed evaluation finalizes it; a failed evaluation restores the prior
+    content. Failed or stale proposals, including externally changed Skills,
+    never overwrite newer content.
+
+    Set `g:ollama_enable_self_optimization` to `v:false` to omit the prompt
+    guidance and `skill_optimize` tool without disabling ordinary Skill
+    discovery or explicitly requested `skill_manage` operations.
+
+    The automatic review runs every |g:ollama_self_optimization_review_interval|
+    tool iterations (default 15) and is enabled only for workspace Build
+    sessions. Set |g:ollama_self_optimization_autoconfirm| to `v:true` to apply
+    valid self-optimization proposals without the Vim confirmation prompt.
+    This setting affects only self-optimization applies; ordinary `skill_manage`
+    operations continue to use their normal confirmation flow. Use it only in
+    a trusted workspace because it permits automatic global Skill writes.
+
+AUTOMATIC CONTEXT COMPACTION                                  *vim-ollama-autocompact*
+    When |g:ollama_enable_autocompact| is enabled, OllamaEdit estimates the
+    request context before each model call and compacts older conversation turns
+    before the configured context budget is exceeded. The system prompt, active
+    mode, tool permissions, current request, and recent tool results remain in
+    the conversation. Older turns become a bounded, explicitly labeled,
+    untrusted summary and cannot override safety or permission rules.
+
+    Compaction is deterministic and does not make a hidden extra model request.
+    If the summary is still too large, recent message content is truncated with
+    a marker rather than sending an over-budget request. Compaction never writes
+     Memory, USER.md, Skills, or project files. The progress view reports each
+     compaction event.
+
+    The latest context usage is available to Vim statuslines through
+    `ollama#edit#ContextStatus()`. Add it to an existing statusline without
+    replacing the rest of that statusline:
+>
+        set statusline+=\ %{ollama#edit#ContextStatus()}
+<
+    The expression returns an empty string until OllamaEdit has received usage
+    information. It then displays values such as `Context: 8.9k / 160.0k
+    (6%)`. The value is refreshed after each provider response.
+
+    Vim Airline users can enable the bundled `ollama` extension. Before using
+    its parts in an Airline section, call `airline#parts#define_function()` for
+    each part. These calls must come before `airline#section#create()` so the
+    parts are available while the vimrc is evaluated:
+>
+        let g:airline_extensions = get(g:, 'airline_extensions', []) + ['ollama']
+        call airline#parts#define_function('ollama_context', 'ollama#edit#ContextStatus')
+        call airline#parts#define_function('ollama_context_budget', 'ollama#edit#ContextBudgetStatus')
+        call airline#parts#define_function('ollama_context_progress', 'ollama#edit#ContextProgressStatus')
+        call airline#parts#define_function('ollama_task_topic', 'ollama#edit#TaskTopicStatus')
+<
+    To display the compact token budget (for example `~69.4K/160K`) and visual
+    progress (for example `[████░░░░░░] ~43%`) in section X:
+>
+        let g:airline_section_x = airline#section#create([
+                \ ' | ', 'ollama_context_budget', ' | ', 'ollama_context_progress', ' | '])
+<
+    Both parts show a zero-state before the first OllamaEdit provider response
+    and update after each response.
+
+    To display only the context value in section X:
+>
+        let g:airline_section_x = airline#section#create(['ollama_context'])
+<
+    To display both the filename and context:
+>
+        let g:airline_section_x = airline#section#create(['filename', ' ', 'ollama_context'])
+<
+    `filename` is an Airline part and is not added by vim-ollama. If you
+    already customize `g:airline_section_x`, keep those existing parts and
+    append `ollama_context` to that list. The extension only defines the parts;
+    it does not replace Airline sections automatically.
+
+    The `ollama_task_topic` part displays the active OllamaEdit task topic. To
+    show the topic and context together:
+>
+        let g:airline_section_x = airline#section#create(['ollama_task_topic', ' ', 'ollama_context'])
+<
+    The task topic is cleared when the OllamaEdit session finishes.
+
+    The Ollama `num_ctx` option is used when present; otherwise the default
+    context limit is 32768 tokens. The response reserve is derived from
+    `num_predict` or `max_tokens`. Configure the trigger fraction and summary
+    size with |g:ollama_autocompact_threshold| and
+    |g:ollama_autocompact_summary_max_chars|. Set
+    `let g:ollama_enable_autocompact = v:false` to preserve the existing
+    un-compacted request behavior.
+
+SUBAGENT ANALYSIS                                             *vim-ollama-subagents*
+    When |g:ollama_enable_subagents| is enabled, OllamaEdit exposes a guarded
+    `subagent` tool for bounded read-only analysis with an independent context.
+    Its interface is:
+>
+        task: string
+        files: [project-relative file names] (optional, default: [])
+        mode: "analyze"
+        tools: ["read_file", "list_files", "search", "git_read"]
+        max_output_chars: integer
+        timeout_seconds: integer
+<
+    `tools` defaults to the four groups shown above. `search` enables filename
+    and content search; `git_read` enables read-only Git status, log, and diff.
+    The child can call only the selected tools. It cannot write files, execute
+    commands, access web tools, or call another subagent. The child always runs
+    with Plan-mode permissions and receives a fresh conversation context.
+
+    Explicit files, when supplied, must be regular UTF-8 files below the current
+    workspace. Traversal, absolute paths, symlinks, oversized files, and
+    oversized aggregate input are rejected. File contents and child findings
+    are untrusted data. Results contain a bounded status, files, findings, and
+    truncation information.
+
+    Each subagent is limited to 60 tool calls, a 160,000-token context with
+    compaction targeted at 70%, 12,000 output characters, and a 300-second
+    default timeout (maximum 600 seconds). Only one subagent runs at a time.
+    Read-only analysis is available in Plan, range, explanation, and workspace
+    sessions. Set
+    `let g:ollama_enable_subagents = v:false` to omit the tool completely.
+
+                                                         *vim-ollama-websearch*
 WEB SEARCH PROVIDERS
     OllamaEdit, OllamaExplain, and OllamaQuickFix provide the read-only
     `websearch` and `webfetch` tools. `websearch` uses an OpenCode-compatible
@@ -324,7 +541,9 @@ WEB SEARCH PROVIDERS
       compiler errors and warnings, and asks the AI to fix them. The command
       repeats the build and fix cycle until the build succeeds.
       It runs in workspace mode and may modify files below the current working
-      directory.
+      directory. When `mk` runs Cargo, Cargo diagnostics are parsed with
+      `g:ollama_cargo_errorformat`. Other build commands use the source
+      buffer's `'errorformat'`.
 
     - Usage:
 >
@@ -333,12 +552,14 @@ WEB SEARCH PROVIDERS
 
                                                                *vim-ollama-mk*
 SECURE BUILD HELPER
-    The plugin includes `scripts/mk`, a build script for Makefile projects and
-    out-of-source CMake projects. It uses a `bld` directory for out-of-source
-    builds, creating it when necessary, then runs CMake, make, and ninja inside
-    bubblewrap. Project files are read-only
-    to the build process; the build directory and CMake's install prefix are
-    writable so that build and install targets can complete.
+    The plugin includes `scripts/mk`, a build script for Makefile projects,
+    out-of-source CMake projects, and Cargo projects. Run it from the project
+    directory, a source subdirectory, or inside a configured CMake build
+    tree. It searches upward as far as the nearest Git root, if any. Native
+    Makefile builds run from the directory containing the Makefile and can
+    write there for in-tree output. CMake and Cargo projects are mounted
+    read-only, with separate writable output directories (`bld` and
+    `target`, respectively, by default).
 
     It is recommended to use this helper for AI-driven builds, especially with
     `:OllamaQuickFix`. Add this line to your Vim-Ollama config:
@@ -347,9 +568,24 @@ SECURE BUILD HELPER
 <
     Bubblewrap must be installed and available as `bwrap`. The helper disables
     network access and clears the inherited environment inside the sandbox.
-    Set `MK_BLDDIR` to select another build directory, `MK_INSTALL_PREFIX` to
-    select the installation directory, or use `mk cmake` to configure without
-    building.
+    Set `MK_BLDDIR` to select another build directory, or use `mk cmake` to
+    configure a CMake project without building. CMake's default install
+    prefix is `install` inside the build directory. Set `MK_INSTALL_PREFIX`
+    to select another writable prefix and rerun `mk cmake` to update an
+    existing configuration.
+
+    Cargo builds run `cargo build` in the project directory with
+    `CARGO_TARGET_DIR` set to the build directory. The default make target
+    name `all` is ignored so `:make`, `:make all`, and the `vim-make` tool all
+    perform a normal Cargo build. For Cargo, `MK_BLDDIR` is relative to the
+    project and may not redirect through a symlink. Create or update
+    `Cargo.lock` outside the sandbox when needed, since Cargo cannot write
+    it in the read-only checkout. Dependencies must already be cached or
+    vendored because the sandbox has no network access.
+    `MK_CARGO_HOME`/`CARGO_HOME` and `MK_RUSTUP_HOME`/`RUSTUP_HOME` are bound
+    read-only when present so cached dependencies and rustup toolchains can be
+    used. Set `MK_CARGO_HOME_WRITABLE=1` only when you explicitly trust the
+    build to modify that Cargo cache.
 
                                                            *:OllamaInitAgents*
 :OllamaInitAgents
@@ -540,16 +776,23 @@ g:ollama_model
 <
                                                       *g:ollama_model_options*
 g:ollama_model_options
-    - Description: Sets the default Ollama model options.
-    - Default: '{"temperature": 0, "top_p": 0.95}'
-      Different REST APIs may require different options. OpenAI uses
-      `max_tokens` instead of `num_predict` to give one example.
+    - Description: Sets the default code completion model options.
+      `num_ctx` and `keep_alive` are Ollama-specific. `keep_alive` is sent at
+      the Ollama request top level; the other Ollama generation settings are
+      sent inside the `options` object. Different REST APIs may require
+      different options. OpenAI and Mistral use `max_tokens` instead of
+      `num_predict`; the plugin uses a 300-token fallback when it is not
+      configured.
+    - Default: '{"temperature": 0, "top_p": 0.95, "num_predict": 128,
+      "num_ctx": 8192, "keep_alive": 300}'
     - Example:
 >
         let g:ollama_model_options = {
                 \ 'temperature': 0,
                 \ 'top_p': 0.95,
-                \ 'num_predict': 256
+                \ 'num_predict': 128,
+                \ 'num_ctx': 8192,
+                \ 'keep_alive': 300
                 \ }
 <
                                               *g:ollama_completion_candidates*
@@ -709,7 +952,20 @@ g:ollama_edit_options
                 \ 'num_predict': 256
                 \ }
 <
-                                                 *g:ollama_use_agents_md_file*
+
+                                          *g:ollama_edit_prompt_history_limit*
+g:ollama_edit_prompt_history_limit
+    - Description: Maximum number of recent OllamaEdit prompts persisted for
+      the <Up>/<Down> prompt history. Set to 0 or a negative value to retain
+      one entry (the minimum); delete ~/.vim/config/ollama-edit-history to
+      clear the stored history.
+    - Default: 50
+    - Example:
+>
+        let g:ollama_edit_prompt_history_limit = 100
+<
+
+                                                  *g:ollama_use_agents_md_file*
 g:ollama_use_agents_md_file
     - Description: Controls whether OllamaEdit loads `AGENTS.md` files from
       the working directory and its parent directories into the model context.
@@ -729,7 +985,121 @@ g:ollama_use_claude_md_file
         let g:ollama_use_claude_md_file = v:false
 <
 
-                                                  *g:ollama_quickfix_checkers*
+                                                   *g:ollama_enable_memory*
+g:ollama_enable_memory
+    - Description: Enables global Memory/USER.md context and the memory tool
+      for OllamaEdit. When false, those files are not accessed.
+    - Default: 'v:true'
+    - Example:
+>
+        let g:ollama_enable_memory = v:false
+<
+
+                                                   *g:ollama_enable_skills*
+g:ollama_enable_skills
+    - Description: Enables read-only Skills discovery and catalog context for
+      OllamaEdit.
+    - Default: 'v:true'
+    - Example:
+>
+        let g:ollama_enable_skills = v:false
+<
+
+                                              *g:ollama_enable_self_optimization*
+g:ollama_enable_self_optimization
+    - Description: Enables guarded, proposal-based Skill self-optimization.
+      When false, ordinary Skill discovery and management remain available.
+    - Default: 'v:true'
+    - Example:
+>
+        let g:ollama_enable_self_optimization = v:false
+<
+
+                                               *g:ollama_self_optimization_review_interval*
+g:ollama_self_optimization_review_interval
+    - Description: Number of completed workspace tool iterations between
+      automatic self-optimization reviews.
+    - Default: 15
+    - Example:
+>
+        let g:ollama_self_optimization_review_interval = 15
+<
+
+                                                *g:ollama_self_optimization_autoconfirm*
+g:ollama_self_optimization_autoconfirm
+    - Description: Applies valid self-optimization Skill proposals without a
+      Vim confirmation prompt. This does not affect ordinary Skill management.
+    - Default: 'v:false'
+    - Example:
+>
+        let g:ollama_self_optimization_autoconfirm = v:true
+<
+
+                                                   *g:ollama_enable_autocompact*
+g:ollama_enable_autocompact
+    - Description: Enables bounded automatic context compaction for OllamaEdit.
+      When false, no compaction state or summary is created.
+    - Default: 'v:true'
+    - Example:
+>
+        let g:ollama_enable_autocompact = v:false
+<
+
+                                                *g:ollama_autocompact_threshold*
+g:ollama_autocompact_threshold
+    - Description: Fraction of the usable context budget at which old turns
+      are compacted. Must be greater than 0 and at most 1.
+    - Default: 0.8
+    - Example:
+>
+        let g:ollama_autocompact_threshold = 0.7
+<
+
+                                        *g:ollama_autocompact_summary_max_chars*
+g:ollama_autocompact_summary_max_chars
+    - Description: Maximum size in characters of the generated untrusted
+      older-turn summary. Must be at least 256.
+    - Default: 4000
+    - Example:
+>
+        let g:ollama_autocompact_summary_max_chars = 6000
+<
+
+                                            *g:ollama_autocompact_context_limit*
+g:ollama_autocompact_context_limit
+    - Description: Context-window size in tokens for OpenAI-compatible edit
+      providers, including Mistral through its OpenAI-compatible endpoint.
+      Ollama uses `options.num_ctx` instead. OllamaEdit first tries common
+      provider model metadata fields such as `max_context_length`; this value
+      is the fallback when the endpoint does not expose one. Set it to the
+      actual model context limit when necessary so usage percentages and
+      automatic compaction are accurate.
+    - Default: 32768 (fallback)
+    - Example:
+>
+        let g:ollama_autocompact_context_limit = 128000
+<
+
+                                                   *g:ollama_enable_subagents*
+g:ollama_enable_subagents
+    - Description: Enables bounded, read-only subagent analysis for OllamaEdit.
+      When false, the subagent tool is not exposed.
+    - Default: 'v:true'
+    - Example:
+>
+        let g:ollama_enable_subagents = v:false
+<
+
+                                                   *g:ollama_cargo_errorformat*
+g:ollama_cargo_errorformat
+    - Description: Errorformat used by `:OllamaQuickFix` and the `vim-make`
+      tool when `mk` runs Cargo. It recognizes Rust diagnostics such
+      as `error[E0382]: ...` followed by ` --> src/main.rs:5:5`, while
+      ignoring Cargo progress lines. Set this to a custom errorformat string
+      if your Rust toolchain emits a different format.
+    - Default: a built-in Rust/Cargo errorformat.
+
+                                                    *g:ollama_quickfix_checkers*
 g:ollama_quickfix_checkers
     - Description: Configures checker commands used by `:OllamaQuickFix` for
       non-compiled filetypes. Each entry contains a command list and optional
@@ -766,6 +1136,32 @@ g:ollama_show_llm_request
     - Example:
 >
         let g:ollama_show_llm_request = v:true
+
+                                                        *g:ollama_edit_show_thinking*
+g:ollama_edit_show_thinking
+    - Description: When set to v:true, show bounded streamed thinking progress
+      from native OllamaEdit requests in the conversation buffer as italic
+      green `> ` quote lines. This is disabled by default and has no effect for
+      OpenAI-compatible providers.
+    - Example:
+>
+        let g:ollama_edit_show_thinking = v:true
+<
+
+                                              *g:ollama_edit_reasoning_effort*
+g:ollama_edit_reasoning_effort
+    - Description: Reasoning effort for OllamaEdit model requests. Accepts
+      'low', 'medium', 'high', or '' (the default, preserving existing behavior).
+      Native Ollama sends the value as the top-level `think` field; an empty
+      value retains the existing `think: true` behavior. OpenAI-compatible
+      providers send `reasoning_effort` only when a nonempty value is set.
+      Requires a model and server that support the selected effort level;
+      not all thinking models support effort levels. Leave empty for models
+      that only support boolean thinking. This does not control display of
+      thinking output; see |g:ollama_edit_show_thinking|.
+    - Example:
+>
+        let g:ollama_edit_reasoning_effort = 'high'
 <
 
                                                 *g:ollama_edit_max_operations*
@@ -808,10 +1204,51 @@ g:ollama_bwrap_network
       is disabled by default.
     - Default: 'v:false'
 
-                                                      *g:ollama_bwrap_confirm*
+                                           *g:ollama_bwrap_network_allowlist*
+g:ollama_bwrap_network_allowlist
+    - Description: List of exact absolute executable paths that may use the
+      network inside bubblewrap, for example `['/usr/bin/glab']`. This setting
+      applies per execution and does not enable network access for other
+      programs. The command confirmation describes when network access is
+      enabled.
+    - Default: []
+    - Example:
+>
+        let g:ollama_bwrap_network_allowlist = ['/usr/bin/glab']
+<
+
+                                           *g:ollama_bwrap_readonly_paths*
+g:ollama_bwrap_readonly_paths
+    - Description: List of exact absolute files or directories to expose
+      read-only inside bubblewrap. Use this for tool configuration and custom
+      certificate files that are outside the project, for example:
+>
+        let g:ollama_bwrap_readonly_paths = [
+                    \ expand('~/.config/glab-cli'),
+                    \ ]
+<
+      Paths are not writable and symbolic links are rejected. This setting is
+      empty by default and does not expose the rest of the home directory.
+
+                                                       *g:ollama_bwrap_confirm*
 g:ollama_bwrap_confirm
     - Description: Prompts before launching sandboxed `execute` and
-      `vim-check` commands. `vim-make` is not prompted.
+      `vim-check` commands. The prompt offers Once, Session, Permanent, and
+      Cancel. For `execute`, when a broader safe token pattern can be derived,
+      the prompt also offers Permanent (exact) and Permanent (smart). The
+      smart form preserves the executable and command group/options, then
+      allows additional argument tokens. For example, `clang-format-19 -i
+      filename.c` becomes `clang-format-19 -i *`; an invocation such as
+      `glab ci get project` becomes `glab ci *`, without allowing another
+      top-level `glab` group. The wildcard matches argument tokens only; it is never
+      passed to a shell. Permanent sandbox approvals are stored in
+      `~/.vim/config/ollama-sandbox-approvals.json` as structured records
+      containing `tool`, a `command` array and a `smart` flag. Records without
+      the flag are treated as exact, so older wildcard approvals may prompt
+      again. Bubblewrap wrapper arguments are
+      not stored. Older key/value files are read and migrated when a new
+      permanent approval is saved. Exact approvals remain available when a
+      smart pattern would be too broad. `vim-make` is not prompted.
     - Default: 'v:true'
 
                                   *g:ollama_bwrap_execute_allow_project_write*
@@ -819,6 +1256,16 @@ g:ollama_bwrap_execute_allow_project_write
     - Description: Allows sandboxed `execute` commands to write anywhere below
       the current project directory. It is disabled by default; `vim-check`
       remains read-only.
+    - Default: 'v:false'
+
+                                *g:ollama_execute_allow_project_executables*
+g:ollama_execute_allow_project_executables
+    - Description: Allows `execute` to run relative or absolute executable
+      paths whose canonical (symlink-resolved) location stays below the current
+      project directory, without listing each one in
+      `g:ollama_execute_allowlist`. Paths that resolve outside the project
+      directory are still denied unless separately allowed as sandboxed system
+      executables. Project executables are denied when this option is disabled.
     - Default: 'v:false'
 
                                                             *g:ollama_no_maps*

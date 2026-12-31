@@ -28,8 +28,9 @@ in folded sections that can be opened when needed.
 > Don't let it run unsupervised!
 >
 > For AI-driven builds, configure Vim's `makeprg` to use the documented
-> [Secure Build Helper](doc/vim-ollama.txt). It runs `vim-make` builds inside
-> bubblewrap with project files protected from writes.
+> [Secure Build Helper](doc/vim-ollama.txt). It runs Make, CMake, and Cargo
+> builds inside bubblewrap. Native Makefile builds can write inside the
+> project; CMake and Cargo builds use separate writable output directories.
 
 ## Motivation
 
@@ -50,6 +51,25 @@ alternative for me. I prefer using Vim in the terminal and do not want to switch
   - Inspect files, apply changes, and validate the result with build tools
   - Search the web with `websearch` and retrieve pages with `webfetch`
   - Fix compiler diagnostics automatically with `:OllamaQuickFix`
+  - Keep bounded, user-confirmed global Memory and user context in
+    `~/.vim/config/MEMORY.md` and `~/.vim/config/USER.md`
+  - Discover and manage reusable global and project Skills with `find_skill`
+    and `skill_manage` in workspace Build mode
+  - Propose guarded, evidence-backed Skill improvements with
+    `skill_optimize`
+  - Automatically compact older OllamaEdit context before model limits are
+    reached, while preserving recent tool results and safety state
+  - Delegate bounded, read-only analysis of explicitly selected files to a
+    permission-inheriting subagent
+   - Allow selected system executables, such as `/usr/bin/glab`, through the
+     exact-path `g:ollama_execute_allowlist` setting while retaining sandboxing
+   - Allow network access for selected sandboxed executables with the exact-
+     path `g:ollama_bwrap_network_allowlist` setting
+   - Expose explicitly selected tool configuration or certificate paths
+     read-only with `g:ollama_bwrap_readonly_paths`
+   - Persist sandbox approvals with the `Permanent` option in
+     `~/.vim/config/ollama-sandbox-approvals.json`; execute confirmations can
+     save either the exact command or a token-safe smart pattern
 - Python venv support for easier installation (NEW in V1.1)
 - OpenAI endpoint support for using LMStudio, Open WebUI, or commercial OpenAI services (NEW in 1.2)
 - Mistral AI support (NEW in 1.2). If you need to use a cloud service for performance reasons, this is a good choice.
@@ -98,6 +118,11 @@ OllamaEdit supports Plan and Build modes in its conversation buffer. The header
 shows the active mode; press `<Tab>` at the prompt to switch modes before
 submitting a request. Plan mode is read-only and exposes only inspection, web,
 and read-only Git tools. Build mode provides the normal editing workflow.
+Workspace Build mode can also update the optional global Memory and user
+context files after Vim confirmation. See `:help vim-ollama-memory` for limits,
+exact-match updates, and the `g:ollama_enable_memory` feature gate.
+Skills discovery is controlled separately by `g:ollama_enable_skills`; see
+`:help vim-ollama-skills` for skill locations and precedence.
 
 Optionally, it supports using the OpenAI REST API for code completion, chat
 conversations, and code edit tasks. Therefore, you need to create an OpenAI
