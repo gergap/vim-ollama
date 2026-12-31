@@ -1924,6 +1924,19 @@ def test_websearch_keeps_successful_mcp_results(monkeypatch, provider, error_fla
     assert result == {"ok": True, "message": "searched the web for vim ollama", "content": "first result"}
 
 
+def test_grep_timeout_is_reported_not_skipped(tmp_path, monkeypatch):
+    import regex
+
+    def timeout(line, *, timeout):
+        assert 0 < timeout <= 1
+        raise TimeoutError
+
+    (tmp_path / "test.txt").write_text("example")
+    monkeypatch.setattr(regex, "compile", lambda pattern: SimpleNamespace(search=timeout))
+    with pytest.raises(ValueError, match="grep timed out"):
+        CodeEditor._grep_files(str(tmp_path), {"path": "test.txt", "pattern": "example"})
+
+
 def test_grep_supports_file_paths(tmp_path):
     path = tmp_path / "main.c"
     path.write_text("int main(void) {}\n")

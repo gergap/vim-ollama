@@ -148,7 +148,7 @@ for more information on creating an account and API keys.
 > proven to work well.
 
 - Vim 8.0 or later with `InsertLeavePre` and Python 3 support (`+python3` or `+python3_dynamic`)
-- Python 3 with `httpx>=0.23.3`, `requests`, and `jinja2`
+- Python 3 with `httpx>=0.23.3`, `requests`, `jinja2`, and `regex>=2022.10.31`
 - Optional provider packages: `openai` and `mistralai`
 
 ### Debian-based Systems
@@ -156,7 +156,7 @@ for more information on creating an account and API keys.
 If you're using a Debian-based distribution, you can install the required library directly:
 
 ```sh
-sudo apt install python3-httpx python3-jinja2 python3-requests
+sudo apt install python3-httpx python3-jinja2 python3-requests python3-regex
 ```
 
 When using the built-in venv support of the plugin you should install at least this:
@@ -177,7 +177,7 @@ Example:
 ```sh
 python -m venv $HOME/vim-ollama
 source $HOME/vim-ollama/bin/activate
-python -m pip install 'httpx>=0.23.3' requests jinja2
+python -m pip install 'httpx>=0.23.3' requests jinja2 'regex>=2022.10.31'
 ```
 
 Testing: You can test the Python script on the shell to verify that it is working and all requirements are found. The

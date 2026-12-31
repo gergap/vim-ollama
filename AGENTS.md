@@ -10,7 +10,7 @@
 ## Setup And Dependencies
 
 - The setup wizard writes user configuration to `~/.vim/config/ollama.vim` and, when enabled, creates `~/.vim/venv/ollama`. These are outside the repository and should not be added as project files.
-- Python runtime dependencies are `httpx>=0.23.3`, `requests`, and `jinja2`; `mistralai` and `openai` are optional provider dependencies. The setup wizard can create and populate the plugin venv.
+- Python runtime dependencies are `httpx>=0.23.3`, `requests`, `jinja2`, and `regex>=2022.10.31`; `mistralai` and `openai` are optional provider dependencies. The setup wizard can create and populate the plugin venv.
 - Ollama-backed behavior requires a reachable Ollama server, normally `http://localhost:11434`; provider integration tests may also require API keys or UNIX `pass` credentials.
 - OllamaEdit workspace mode can modify project files and run configured tools; review changes and use the documented bubblewrap-secured build helper (`scripts/mk`) when configuring AI-driven builds.
 

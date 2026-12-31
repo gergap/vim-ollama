@@ -2071,29 +2071,44 @@ def _glob_files(cwd, arguments):
 
 
 def _grep_files(cwd, arguments):
+    try:
+        import regex
+    except ImportError as error:
+        raise ValueError("grep requires the regex package; run :Ollama pipinstall") from error
     root = _safe_path(cwd, arguments.get("path"), allow_root=True)
     if os.path.islink(root) or not (os.path.isfile(root) or os.path.isdir(root)):
         raise ValueError("grep path is not a regular file or directory")
+    expression = arguments.get("pattern", "")
+    if not isinstance(expression, str) or len(expression) > 4096:
+        raise ValueError("grep pattern must be a string of at most 4096 characters")
     try:
-        pattern = re.compile(arguments.get("pattern", ""))
-    except re.error as error:
+        pattern = regex.compile(expression)
+    except regex.error as error:
         raise ValueError(f"invalid regular expression: {error}") from error
     recursive = arguments.get("recursive", False)
     if not isinstance(recursive, bool):
         raise ValueError("grep recursive must be boolean")
 
+    deadline = time.monotonic() + 10
     matches = []
     for path in _inspection_files(root, recursive):
+        _check_cancelled()
+        if time.monotonic() >= deadline:
+            raise ValueError("grep timed out")
         if os.path.getsize(path) > 1024 * 1024:
             continue
         try:
             with open(path, "r", encoding="utf-8") as handle:
                 for line_number, line in enumerate(handle, 1):
-                    if pattern.search(line):
+                    if time.monotonic() >= deadline:
+                        raise ValueError("grep timed out")
+                    if pattern.search(line, timeout=0.1):
                         relative = os.path.relpath(path, cwd)
                         matches.append(f"{relative}:{line_number}:{line.rstrip()}")
                         if len(matches) >= 100:
                             return {"ok": True, "message": "grep reached the 100 match limit", "content": "\n".join(matches)}
+        except TimeoutError as error:
+            raise ValueError("grep timed out") from error
         except (UnicodeDecodeError, OSError):
             continue
     content = "\n".join(matches) if matches else "No matches found."

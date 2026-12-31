@@ -199,6 +199,10 @@ TOOLS                                                       *vim-ollama-tools*
                     Set line_numbers to false to return raw text.
     glob            Find project files using a wildcard pattern.
     grep            Search project file contents with a regular expression.
+                    Requires the Python `regex` package. After upgrading,
+                    run :Ollama pipinstall if using the plugin venv.
+                    Patterns are limited to 4096 characters. Searches time
+                    out after 100 ms per line or 10 seconds overall.
     list_files      List files below a project directory.
     webfetch        Fetch content from an HTTP or HTTPS URL.
     websearch       Search the web through the configured search provider.
