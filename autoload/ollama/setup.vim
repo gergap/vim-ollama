@@ -18,9 +18,8 @@ function! ollama#setup#GetModels(url)
     endif
     " Construct the shell command to call list_models.py with the provided URL
     let l:script_path = printf('%s/python/list_models.py', g:ollama_plugin_dir)
-    let l:command = [ g:ollama_python_interpreter, l:script_path, '-u', shellescape(a:url), l:null_redirect ]
-    " list to string conversion
-    let l:command = join(l:command, ' ')
+    let l:args = [g:ollama_python_interpreter, l:script_path, '-u', a:url]
+    let l:command = join(map(l:args, 'shellescape(v:val)'), ' ') .. ' ' .. l:null_redirect
 
     " Execute the shell command and capture the output
     let l:output = system(l:command)
@@ -353,7 +352,7 @@ endfunction
 function! ollama#setup#PipInstall() abort
     let l:venv_path = expand('$HOME/.vim/venv/ollama')
     let l:pip_path = l:venv_path .. '/bin/pip'
-    let l:reqs = ["'httpx>=0.23.3'", 'requests', 'jinja2', "'regex>=2022.10.31'"]
+    let l:reqs = ['httpx>=0.23.3', 'requests', 'jinja2', 'regex>=2022.10.31']
 
     if !g:ollama_use_venv
         echon "Error: you need to enable ollama_use_venv and restart Vim first."
@@ -376,7 +375,7 @@ function! ollama#setup#PipInstall() abort
     endif
 
     echon "Installing dependencies...(".join(l:reqs, ', ').")\n"
-    call system(l:pip_path .. ' install ' .. join(l:reqs, ' '))
+    call system(shellescape(l:pip_path) .. ' install ' .. join(map(l:reqs, 'shellescape(v:val)'), ' '))
     if v:shell_error != 0
         echon "Error: dependency installation failed.\n"
         return
