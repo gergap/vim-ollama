@@ -557,8 +557,10 @@ WEB SEARCH PROVIDERS
         `contextMaxCharacters` is optional and is sent to Exa only when
         provided.
 
-    A single model response may contain multiple tool calls. Webfetch is
-    limited to 5 MiB per response and 120 seconds per request.
+    Webfetch connects directly to public HTTP(S) addresses, without using
+    environment proxies or .netrc. It checks each redirect destination and
+    rejects private, loopback and link-local addresses. The response limit is
+    5 MiB, with up to five redirects and a socket timeout of at most 120 seconds.
 
                                                               *:OllamaExplain*
 :[range]OllamaExplain

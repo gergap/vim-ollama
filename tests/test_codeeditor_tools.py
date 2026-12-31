@@ -1773,13 +1773,8 @@ def test_read_file_glob_and_grep(tmp_path):
 
 
 def test_webfetch_converts_html_to_markdown(monkeypatch):
-    response = SimpleNamespace(
-        headers={"Content-Type": "text/html; charset=utf-8"},
-        content=b"<html><script>bad()</script><h1>Title</h1><p>Hello <b>world</b>.</p></html>",
-        encoding="utf-8",
-    )
-    response.raise_for_status = lambda: None
-    monkeypatch.setattr(CodeEditor.requests, "get", lambda *args, **kwargs: response)
+    html = "<html><script>bad()</script><h1>Title</h1><p>Hello <b>world</b>.</p></html>"
+    monkeypatch.setattr(CodeEditor, "_fetch_public_url", lambda *args: ("text/html", html))
 
     result = CodeEditor.apply_tool([], "webfetch", {"url": "https://example.com"})
 
@@ -1787,6 +1782,37 @@ def test_webfetch_converts_html_to_markdown(monkeypatch):
     assert "# Title" in result["content"]
     assert "Hello world." in result["content"]
     assert "bad()" not in result["content"]
+
+
+@pytest.mark.parametrize("ip", ["127.0.0.1", "10.0.0.1", "169.254.1.1", "::1", "::ffff:127.0.0.1"])
+def test_webfetch_rejects_nonpublic_dns_answers(monkeypatch, ip):
+    records = [(None, None, None, None, (addr, 443)) for addr in ("8.8.8.8", ip)]
+    monkeypatch.setattr(CodeEditor.socket, "getaddrinfo", lambda *a, **kw: records)
+    with pytest.raises(ValueError, match="public IP"):
+        CodeEditor._public_connection("https://example.com", 1)
+
+
+def test_webfetch_checks_redirect_and_pins_address(monkeypatch):
+    from unittest.mock import MagicMock
+
+    def resolve(host, port, **kwargs):
+        address = "8.8.8.8" if host == "example.com" else "127.0.0.1"
+        return [(None, None, None, None, (address, port))]
+
+    monkeypatch.setattr(CodeEditor.socket, "getaddrinfo", resolve)
+    connection = CodeEditor._public_connection("https://example.com", 1)
+    monkeypatch.setattr(CodeEditor.socket, "create_connection", lambda addr, *args: addr)
+    assert connection.host == "example.com"
+    assert connection._create_connection(("example.com", 443)) == ("8.8.8.8", 443)
+    mock = MagicMock()
+    response = mock.getresponse.return_value.__enter__.return_value
+    response.status = 302
+    response.getheader.return_value = "https://internal.invalid/"
+    monkeypatch.setattr(CodeEditor.http.client, "HTTPSConnection", lambda *a, **kw: mock)
+    with pytest.raises(ValueError, match="public IP"):
+        CodeEditor._webfetch({"url": "https://example.com"})
+    mock.request.assert_called_once()
+    mock.close.assert_called_once()
 
 
 def test_webfetch_rejects_non_http_urls():

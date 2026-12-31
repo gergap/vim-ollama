@@ -12,11 +12,14 @@ import json
 import glob as glob_module
 import hashlib
 import html
+import http.client
+import ipaddress
 from html.parser import HTMLParser
 import ntpath
 import os
 import re
 import shutil
+import socket
 import stat
 import subprocess
 import tarfile
@@ -24,6 +27,7 @@ import tempfile
 import threading
 import time
 import uuid
+from urllib.parse import urljoin, urlsplit
 import zipfile
 
 import requests
@@ -597,7 +601,7 @@ WEB_TOOLS = [
         "type": "function",
         "function": {
             "name": "webfetch",
-            "description": "Fetch content from an HTTP or HTTPS URL. Defaults to markdown output.",
+            "description": "Fetch a public HTTP or HTTPS URL. Defaults to markdown output.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -2189,6 +2193,65 @@ class _HTMLContentParser(HTMLParser):
         return re.sub(r"\s+", " ", text).strip()
 
 
+def _public_connection(url, timeout):
+    parts = urlsplit(url)
+    if (parts.scheme not in ("http", "https") or not parts.hostname
+            or parts.username is not None or "%" in parts.hostname):
+        raise ValueError("webfetch requires a public HTTP(S) host without credentials")
+    host = parts.hostname.encode("idna").decode("ascii")
+    port = parts.port or (443 if parts.scheme == "https" else 80)
+    records = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    if not records:
+        raise ValueError("webfetch host did not resolve")
+    for record in records:
+        ip = ipaddress.ip_address(record[4][0])
+        if ip.version == 6 and ip.ipv4_mapped:
+            ip = ip.ipv4_mapped
+        if (not ip.is_global or ip.is_multicast or ip.is_reserved
+                or (ip.version == 6 and (ip.is_site_local or ip.sixtofour or ip.teredo))):
+            raise ValueError("webfetch requires a public IP address")
+
+    # Pin the validated address without changing Host, SNI or certificate checks.
+    # A direct connection also avoids ambient proxy and .netrc credentials.
+    cls = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
+    connection = cls(host, port, timeout=timeout)
+    address = records[0][4][0]
+    connection._create_connection = lambda _, *args: socket.create_connection((address, port), *args)
+    return connection
+
+
+def _fetch_public_url(url, headers, timeout):
+    limit = 5 * 1024 * 1024
+    deadline = time.monotonic() + timeout
+    for _ in range(6):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ValueError("webfetch timed out")
+        connection = _public_connection(url, remaining)
+        try:
+            parts = urlsplit(url)
+            target = parts.path or "/"
+            if parts.query:
+                target += "?" + parts.query
+            connection.request("GET", requests.utils.requote_uri(target), headers=headers)
+            with connection.getresponse() as response:
+                if response.status in (301, 302, 303, 307, 308) and response.getheader("Location"):
+                    url = urljoin(url, response.getheader("Location"))
+                    continue
+                if not 200 <= response.status < 300:
+                    raise ValueError(f"webfetch HTTP status {response.status}")
+                if response.length is not None and response.length > limit:
+                    raise ValueError("Response too large (exceeds 5MB limit)")
+                body = response.read(limit + 1)
+                if len(body) > limit:
+                    raise ValueError("Response too large (exceeds 5MB limit)")
+                encoding = response.headers.get_content_charset() or "utf-8"
+                return response.getheader("Content-Type", ""), body.decode(encoding, errors="replace")
+        finally:
+            connection.close()
+    raise ValueError("too many webfetch redirects")
+
+
 def _webfetch(arguments):
     if not isinstance(arguments, dict):
         raise ValueError("webfetch requires an argument object")
@@ -2212,16 +2275,7 @@ def _webfetch(arguments):
         headers["Accept"] = "text/plain, text/markdown, text/html, */*;q=0.1"
     else:
         headers["Accept"] = "text/html, application/xhtml+xml, text/plain, text/markdown, */*;q=0.1"
-    response = requests.get(url, headers=headers, timeout=timeout, stream=True)
-    response.raise_for_status()
-    content_length = response.headers.get("Content-Length")
-    if content_length and int(content_length) > 5 * 1024 * 1024:
-        raise ValueError("Response too large (exceeds 5MB limit)")
-    body = response.content
-    if len(body) > 5 * 1024 * 1024:
-        raise ValueError("Response too large (exceeds 5MB limit)")
-    content_type = response.headers.get("Content-Type", "")
-    content = body.decode(response.encoding or "utf-8", errors="replace")
+    content_type, content = _fetch_public_url(url, headers, timeout)
     if "text/html" in content_type:
         if output_format == "text":
             parser = _HTMLContentParser()
