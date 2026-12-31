@@ -419,6 +419,22 @@ def test_replace_lines_accepts_multiline_string_arguments(monkeypatch):
     }}]
 
 
+@pytest.mark.parametrize("marker", ["directory", "worktree", "none"])
+def test_project_instructions_stop_at_workspace_boundary(tmp_path, marker):
+    root = tmp_path / "repo"
+    cwd = root / "src"
+    cwd.mkdir(parents=True)
+    if marker == "directory":
+        (root / ".git").mkdir()
+    elif marker == "worktree":
+        (root / ".git").write_text("gitdir: elsewhere")
+    (tmp_path / "AGENTS.md").write_text("outside")
+    (root / "CLAUDE.md").write_text("root rules")
+    (cwd / "AGENTS.md").write_text("local rules")
+    rules = [text for _, text in CodeEditor._load_project_instructions(str(cwd))]
+    assert rules == (["local rules"] if marker == "none" else ["root rules", "local rules"])
+
+
 def test_edit_prompts_include_scope_and_project_instructions(tmp_path):
     (tmp_path / "AGENTS.md").write_text("Use the project style.")
 

@@ -1030,7 +1030,8 @@ g:ollama_edit_prompt_history_limit
                                                   *g:ollama_use_agents_md_file*
 g:ollama_use_agents_md_file
     - Description: Controls whether OllamaEdit loads `AGENTS.md` files from
-      the working directory and its parent directories into the model context.
+      the working directory through the nearest Git root as untrusted guidance.
+      Outside Git, only the working directory is checked.
     - Default: 'v:true'
     - Example:
 >
@@ -1040,7 +1041,8 @@ g:ollama_use_agents_md_file
                                                  *g:ollama_use_claude_md_file*
 g:ollama_use_claude_md_file
     - Description: Controls whether OllamaEdit loads `CLAUDE.md` files from
-      the working directory and its parent directories into the model context.
+      the working directory through the nearest Git root as untrusted guidance.
+      Outside Git, only the working directory is checked.
     - Default: 'v:true'
     - Example:
 >
