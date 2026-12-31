@@ -1096,6 +1096,15 @@ def _parse_mcp_search_response(body):
             continue
         try:
             data = json.loads(payload)
+            result = data.get("result", {})
+            if isinstance(result, dict) and result.get("isError") is True:
+                error_content = result.get("content")
+                messages = []
+                if isinstance(error_content, list):
+                    for item in error_content:
+                        if isinstance(item, dict) and isinstance(item.get("text"), str) and item["text"]:
+                            messages.append(item["text"])
+                raise RuntimeError("websearch failed: " + ("\n".join(messages) or "MCP tool returned an error"))
             content = data.get("result", {}).get("content", [])
             for item in content:
                 if item.get("text"):

@@ -262,6 +262,8 @@ WEB SEARCH PROVIDERS
         `OPENCODE_WEBSEARCH_PROVIDER=keenable`; it is never picked
         automatically. Works without a key; set `KEENABLE_API_KEY` in Vim's
         environment to send it as `X-API-Key` for higher rate limits.
+        Requests between 1 and 50 results. `numResults` is converted to an
+        integer and clamped to this range before being sent as `max_results`.
         Keenable logs the query and results with or without a key on its
         default data policy (https://docs.keenable.ai/data-privacy).
 
@@ -280,9 +282,26 @@ WEB SEARCH PROVIDERS
     Provider quotas, billing, and rate limits are imposed by the provider
     and are not defined by vim-ollama. They can change with the provider
     account and plan. vim-ollama does not maintain a separate websearch quota.
-    Each websearch request has a 25-second timeout. `numResults` defaults to 8
-    and controls the number requested from the provider; the provider may
-    apply its own maximum.
+    Each websearch request has a 25-second timeout. If a provider returns an
+    MCP tool error (`isError: true`), such as a rate-limit error, the search
+    fails and reports the provider's error text.
+
+    Websearch parameters:
+        `query` (required) is sent to all providers. Parallel receives it as
+        `objective` and `search_queries`.
+
+        `numResults` must be a positive number and defaults to 8. It is sent
+        unchanged to Exa, which may apply its own maximum. Keenable sends it
+        as `max_results`, converted to an integer and clamped to 1-50.
+        Parallel does not receive this parameter.
+
+        `type`, `livecrawl`, and `contextMaxCharacters` are sent only to Exa.
+        Parallel and Keenable ignore them. `type` (`auto`, `fast`, or `deep`;
+        default `auto`) and `livecrawl` (`fallback` or `preferred`; default
+        `fallback`) are still validated for every provider. An invalid value
+        is rejected regardless of the selected provider.
+        `contextMaxCharacters` is optional and is sent to Exa only when
+        provided.
 
     A single model response may contain multiple tool calls. Webfetch is
     limited to 5 MiB per response and 120 seconds per request.
