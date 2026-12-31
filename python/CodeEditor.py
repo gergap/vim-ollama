@@ -2678,7 +2678,8 @@ def _edit_prompt(request, code, filetype, settings):
             and any(term in request_text for term in ("code", "commit", "diff", "change", "repository"))
         )
         skill_routing = ""
-        if is_code_review and settings.get("enable_skills", False):
+        if (is_code_review and settings.get("enable_skills", False)
+                and "vim-ollama-code-review" in _skill_catalog(settings)[0]):
             skill_routing = (
                 " This is a code review request. Before any other project tool call, "
                 "call find_skill with the exact name 'vim-ollama-code-review' and load "

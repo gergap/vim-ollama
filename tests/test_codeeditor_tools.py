@@ -1134,6 +1134,14 @@ def test_execute_virtual_make_name_is_routed_to_vim_make(monkeypatch):
     assert make_arguments == [{"arguments": ""}]
 
 
+@pytest.mark.parametrize("installed", [False, True])
+def test_review_prompt_only_requires_installed_skill(monkeypatch, installed):
+    name = "vim-ollama-code-review"
+    monkeypatch.setattr(CodeEditor, "_skill_catalog", lambda settings: ({name: {}} if installed else {}, []))
+    prompt = CodeEditor._edit_prompt("review the code", [], "", {"range_mode": False, "enable_skills": True})
+    assert (name in prompt) == installed
+
+
 def test_workspace_prompt_does_not_include_buffer_snapshot():
     prompt = CodeEditor._edit_prompt(
         "fix the project", ["should not be included"], "", {"range_mode": False}
