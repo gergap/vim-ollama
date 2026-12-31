@@ -365,7 +365,7 @@ function! s:QuestionSelected(id, result) abort
             call s:AdvanceOrSubmitQuestion()
             return
         endif
-        if empty(s:question_selected)
+        if a:result != l:final_index || empty(s:question_selected)
             let s:question_answers = [{'cancelled': v:true}]
             call s:SubmitQuestionAnswers()
             return

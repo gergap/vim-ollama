@@ -406,15 +406,15 @@ function! s:OnQuestionSelected(id, result) abort
         elseif a:result == l:other_index
             let l:other = input('Other: ')
             if empty(l:other)
-                call s:FinishQuestions()
+                call s:CancelQuestions()
                 return
             endif
             call s:CommitMultiSelection(l:question, l:options, l:other)
             call s:AdvanceQuestions()
             return
         endif
-        if empty(s:question_selected)
-            call s:FinishQuestions()
+        if a:result != l:final_index || empty(s:question_selected)
+            call s:CancelQuestions()
             return
         endif
         call s:CommitMultiSelection(l:question, l:options)
@@ -422,13 +422,13 @@ function! s:OnQuestionSelected(id, result) abort
         return
     endif
     if a:result <= 0 || a:result == l:final_index
-        call s:FinishQuestions()
+        call s:CancelQuestions()
         return
     endif
     if a:result == l:other_index
         let l:answer = input('Other: ')
         if empty(l:answer)
-            call s:FinishQuestions()
+            call s:CancelQuestions()
             return
         endif
         call add(s:question_answers, l:question.header .. ': ' .. l:answer)
@@ -439,7 +439,7 @@ function! s:OnQuestionSelected(id, result) abort
     if get(l:option, 'user_prompt', v:false)
         let l:answer = input(l:option.label .. ': ')
         if empty(l:answer)
-            call s:FinishQuestions()
+            call s:CancelQuestions()
             return
         endif
         call add(s:question_answers, l:question.header .. ': ' .. l:answer)
@@ -466,6 +466,11 @@ function! s:AdvanceQuestions() abort
         call s:ShowCurrentQuestion()
         return
     endif
+    call s:FinishQuestions()
+endfunction
+
+function! s:CancelQuestions() abort
+    let s:question_answers = []
     call s:FinishQuestions()
 endfunction
 
