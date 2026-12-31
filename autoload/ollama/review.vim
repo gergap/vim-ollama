@@ -483,7 +483,8 @@ function! s:FinishQuestions() abort
         return
     endif
     call ollama#logger#Debug('Sending question answer: ' .. l:answer)
-    call ch_sendraw(s:job, l:answer .. "\n")
+    " chat.py treats each unframed line as a separate user turn.
+    call ch_sendraw(s:job, '"""' .. "\n" .. l:answer .. "\n" .. '"""' .. "\n")
     let s:response_line = -1
     let s:response_started = v:false
 endfunction
